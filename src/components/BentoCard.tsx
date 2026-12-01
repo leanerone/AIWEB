@@ -14,10 +14,12 @@ interface Props {
   glassRadius?: number
   /** 光学参数覆盖；不同参数会各建一个滤镜，仅给少量重点表面用 */
   optics?: GlassOptics
+  /** hover 轻微抬升（市场卡片用；走 framer-motion 避免与入场 transform 冲突） */
+  hoverLift?: boolean
 }
 
 /** 基础卡片：液态玻璃（.card-lg 半透磨砂 + .lg-edge 边缘高光），轻微入场淡入 */
-export function BentoCard({ children, className = '', delay = 0, onClick, id, glass = false, glassRadius = 16, optics }: Props) {
+export function BentoCard({ children, className = '', delay = 0, onClick, id, glass = false, glassRadius = 16, optics, hoverLift = false }: Props) {
   const glassRef = useLiquidGlass<HTMLDivElement>({ radius: glassRadius, level: 'elevated', enabled: glass, optics })
   return (
     <motion.div
@@ -26,6 +28,7 @@ export function BentoCard({ children, className = '', delay = 0, onClick, id, gl
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, delay, ease: [0.22, 1, 0.36, 1] }}
+      whileHover={hoverLift ? { y: -3, transition: { duration: 0.18, delay: 0, ease: 'easeOut' } } : undefined}
       onClick={onClick}
       className={`lg-edge card-lg transition-shadow hover:shadow-bentoHover ${className}`}
     >

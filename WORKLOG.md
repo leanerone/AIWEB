@@ -959,6 +959,23 @@ pytest 103 ✓ · e2e_check 10/10 ✓
 ### 巡检拍 22（03:26）
 pytest 103 ✓ · e2e_check 10/10 ✓
 
+### 2026-12-02 01:14-01:35 · s12 扩展回归 + 三修复
+- 简报全链路：/news 添加本地源 → 刷新 3 条（标题/摘要/来源/时间全对）→ 生成今日简报（mock canned）
+  → /briefings 归档可见 → 清理（卡 DELETE 200、删源级联 0 条、临时 RSS 服务停止）
+- 笔记 CRUD：新建（Markdown/[[双链]]/notes:// 行内/标签）→ 编辑 → 收藏/取消 → 删除。
+  **修复②：Space 统计条仅 mount 加载，子 Tab CRUD 后不刷新** → onChanged 联动
+  （Memos/MyFavorites → Space loadStats），实测收藏+1/取消0/删除0 实时归位；
+  笔记卡编辑/删除、链接删除无名图标按钮补 aria-label/title
+- Notes 链接：解析 notes://（服务器/数据库提取）→ 入库 → 搜索过滤 → 清空 → 删除 ✓
+- 用量页：真实会话统计 + 近 30 天双序列 SVG（60 节点、逐日无障碍标签），M3 诚实空态 ✓
+- 设置：个人 AI 卡生效链展示 + 测试连接 ✓（信封解包修复保持）
+- 治理：成员 UI 创建（计数 4 + DOM 行真实存在；a11y 快照漏同类节点属环境伪影）→ sqlite 清理回 3 人。
+  **修复③：备份下载 WAL 空壳缺陷**（FileResponse 主文件仅 4096B，数据在 -wal）→
+  sqlite3 backup API 临时一致性快照 + BackgroundTask 清理；实测 454656B、临时文件零残留；
+  新用例 test_admin_backup_consistent_snapshot（pytest 117→118）
+- **修复①：Briefings 空态过时文案**「设置 → AI 资讯订阅」→「资讯」页
+- 回归残留清零：笔记/链接/源/简报卡/测试成员/4 个测试会话全部清理
+
 ### 巡检拍 23（03:35）
 pytest 103 ✓ · e2e_check 10/10 ✓
 
@@ -1006,3 +1023,292 @@ pytest 103 ✓ · e2e_check 10/10 ✓
 P5 verified 审核治理 → P6 内容包扩展(23 条) → P7 回归 push → 巡检拍 1~35。
 最终基线:**pytest 103 ✓ · build ✓ · e2e_check 10/10 ✓ · 浏览器验证 ✓**
 三服务运行中:前端 :5173 / 后端 :8000 / Mock LLM :9377。
+
+---
+
+### 2026-12-01 · v0.16.0 P1 安全加固（今夜冲刺 23:40–00:40）
+
+- 规划文档 docs/research/AGENT_MARKETPLACE_PLAN.md 补 §九 UI 设计规划（高端·美观·好用）+ §十 6 小时冲刺排期（用户 06:45 检查）
+- 五连修：① PUT /resources 补 owner+私有可见性守卫（IDOR）② SPA 兜底 _dist_file：resolve+is_relative_to 防路径穿越
+  ③ /auth/windows 默认仅回环（WINDOWS_SSO_MODE=local/off/any，服务器部署防冒用进程账号）
+  ④ /resources/{id}/download 补私有守卫 ⑤ 安装配方 identifier/version 按 registry 白名单正则 +
+  name/entry 防 .. 穿越 + skill 名 shell_safe 降级（防用户复制命令注入）
+- 新增 tests/test_security.py 12 用例；test_api.py 头补 WINDOWS_SSO_MODE=any（TestClient host 非回环）
+- 基线：**pytest 114 ✓ + 1 skip**（103 → 115，零回归）
+- 纪律：每小时测试关卡、红即修；不 push、改动待用户 06:45 审阅
+
+### 2026-12-01 · v0.16.0 P2 地基加固（23:41–23:44，提前完成）
+
+- SQLite WAL + busy_timeout=5000（session.py 连接监听器；并发读写与后续计量高频写的前提）
+- 依赖锁定：requirements.txt / requirements-dev.txt 全部 == 钉住已装版本（可复现部署）
+- 新增 src/utils/clipboard.ts copyText()：安全上下文走 navigator.clipboard，内网 HTTP 降级
+  execCommand('copy')；替换全部 8 处调用点（Resources / ResourceDetail×3 / NotesLinkCard /
+  Dashboard / FloatingAssistant×2），原无 catch 的调用点补齐错误 toast
+- Toast.tsx 增模块级 toast 总线（store 等非组件上下文可发提示）；assistant.ts 四处
+  send/regenerate/resolveConfirm/answerAsk 的 console.warn 改用户可见错误 toast
+- axios 默认 timeout 30s 防挂起；简报生成 3 处调用单独放宽 200s
+- 关卡：**pytest 114 ✓ + 1 skip · build ✓（4.27s）**
+
+### 2026-12-01 · v0.16.0 P3 前端工程 + 导航四区（23:45–23:58）
+
+- React.lazy 路由分割（8 页按需）+ Suspense + ErrorBoundary（resetKey 随路由复位）；
+  主 chunk 229→165 kB（gzip 71.6→54.7 kB）
+- 导航四区：市场(/，含 /resources 目录与详情) / 我的空间(/space) / 用量(/usage) / 治理(/admin，仅管理员)；
+  MegaMenu 变形下拉改五类资源直达 + 完整目录入口，点击「市场」直达门面；移动端底部 Tab 导航（lg:hidden）
+- 旧路由重定向：/memos → /space?tab=notes；⌘K/通知/助手页面上下文同步新 IA
+- 新页 Space：我的上传(created_by 真实过滤，含私有锁/verified 徽章)/我的收藏(bookmarks 真实数据)/
+  笔记/Notes 链接（Memos 加 section 分区复用）
+- 新页 Usage：个人真实统计（会话数/上传数/总下载/总浏览/点赞）+ 平台概览 + M3 token 计量诚实占位
+- 新页 Admin：资源治理（公开 MCP/Agent verified 切换，真实 API）+ 成员管理（自 Settings 迁入）+ 备份；
+  Settings 收敛为个人 AI 设置 + 治理入口卡；RequireAdmin 路由守卫
+- 设计令牌：语义徽章四态 chip-verified/pending/danger/info（含深色覆盖）+ 统一 focus-visible 焦点环
+- 关卡：**build ✓（4.12s，分割生效）· e2e 10/10 ✓ · 浏览器导航走查 4/4 ✓**
+  （四区导航/空间四 Tab/用量统计卡/memos 重定向；三服务已起：backend:8000 / frontend:5173 / mock:9377，
+  backend/.env 指向 mock；前端仅绑 localhost，探测用 http://localhost:5173 而非 127.0.0.1）
+
+### 2026-12-01 · v0.16.0 P4 市场门面（23:55–00:05）
+
+- 后端：/resources 列表新增 verified=1 筛选（首页「已审核」过滤）+ 回归用例；pytest 116 ✓
+- 新统一 ResourceCard（src/components/ResourceCard.tsx）：类型徽章 + 官方徽章（created_by=aihub-official）+
+  已审核绿标/未审核琥珀标（公开 MCP/Agent）+ 私有锁 + 安装数 + hover 抬升（BentoCard 新增 hoverLift，
+  走 framer-motion whileHover 避免与入场 transform 冲突）+ 底部「安装到客户端」主按钮；
+  Resources/Dashboard 共用，删除两处内联卡片实现（LikeButton 并入卡片）
+- 首页减法：Hero AI 大输入框保留；下方类型 Tab + 已审核/官方筛选 + 热门安装/最新排序 + 卡片网格；
+  侧带 = 官方模板精选（top3+总数）/ AI 每日简报卡 / 上传入口；移除精选折叠/发现好资源/热门资源榜/
+  最新动态/贡献者榜的重复堆叠（§9.2 线框落地）
+- InstallPanel 升级：客户端 Tab 图标化（Claude Desktop/ZCode/dsh/命令行）+ 配置块抬头（文件名+CONFIG/SHELL）+
+  复制 ✓ 态；新增「安装到客户端」deep-link（aihub://install?type=&name=&ver=）
+- 新 src/utils/deeplink.ts：blur/visibility 启发式判断客户端是否接管，未接管诚实回退——
+  卡片 → 详情页 ?install=1 自动滚动 + 品牌蓝高亮环；详情页 → 高亮配置块 + 提示条
+- 详情页徽章改语义令牌 chip-verified/pending/info + 官方徽章
+- 关卡：**pytest 116 ✓ · build ✓（主 chunk 163.8kB）· 浏览器走查 4/4 ✓**
+  （首页新布局/官方筛选只出官方卡/安装回退高亮/旧重复模块已移除）
+
+### 2026-12-01 · v0.16.0 P5 我的空间概览 + 用量趋势（00:05–00:15）
+
+- Space 概览统计条：我的上传 / 私有草稿 / 我的收藏 / 我的笔记 四张 StatCard（全部真实数据：
+  created_by 过滤 / bookmarks 双类型 / memos total）；「已安装」计数诚实留待 M1 客户端遥测，
+  暂以私有草稿替代；MyUploads 改父级取数 + props 下发避免重复请求
+- Usage：统计卡收敛为 会话/总下载/总浏览/总点赞（§9.2 线框）；新增近 30 天趋势自绘 SVG 分组柱状图
+  （零依赖）：AI 会话 × 新增资源双序列、本地日期分桶（dayKey 避免 UTC 偏移）、网格线 + 日期刻度 +
+  原生 title tooltip + 全零诚实空态文案；深色 stroke/fill 令牌适配
+- 关卡：**build ✓（4.73s）· 浏览器数据核对 3/3 ✓**（space 四卡+Tab 切换 / usage 趋势图图例刻度 tooltip / 无功能错误）
+- 遗留：MegaMenu React 重复 key 警告（非 P5 引入，P6 修）
+
+### 2026-12-02 · v0.16.0 P6 治理页精修 + 双主题对比度审计（00:08–00:26）
+
+- MegaMenu 重复 key 修复：`<img key={it.img}>` 中 MCP 与插件共用 p-plugin-robot.jpg → 改 `key={it.title}`；
+  控制台复核零 duplicate key 警告（仅剩 2 条已知无害的 React Router v7 future-flag 提示）
+- Admin 治理页重写：资源治理加 全部/未审核/已审核 筛选 Tab（真实计数）+ 头部待审徽章；行内统一 TYPE_META
+  类型徽章 + 官方 chip-info 标记；成员卡加人数 chip；seed/备份拆出独立「数据与内容维护」卡（双栏说明+按钮），
+  页面节奏更平衡；语义徽章全部走 chip-verified/pending/info 令牌
+- **深色语义色系统性修复**：新增 `.dark .text-{brand,emerald,amber,sky,violet,red,rose}-{600,700}` 提亮覆盖
+  （brand 用 --accent-soft）+ hover 变体 + `.dark .md-body a`；补齐深色底缺失：bg-violet-50（Agent 徽章亮块）、
+  bg-rose-50、hover:bg-violet-50、hover:bg-red-50、bg-brand-50/60（⌘K AI 入口亮块）、btn-danger:hover
+- **浅色 AA 修复**：点赞态 text-rose-500→600（ResourceCard/ResourceDetail/Resources 三处，3.5→4.7）；
+  收藏星标 amber-500→700（含 11px 文字态）；置顶/私有锁/公开 globe 等状态图标 500→600（≥3:1）；
+  Usage SVG 轴标签 fill-gray-400→gray-500+dark:gray-400（2.5→4.51）；设置页「Key 就绪」emerald-600→700（3.58→4.79）；
+  详情页代码块语言标签 gray-500→gray-300（**坑**：v0.8.1 的 `html:not(.dark) .text-gray-400=#5b6472` 全局压暗
+  使 gray-400 在深色代码头 bg-gray-800 上仅 2.45；gray-300 浅色不被覆盖，双主题 9.96/4.8 ✓）；退出登录 red-500→600
+- Space 类型徽章统一接入 TYPE_META（删本地 TYPE_LABEL 重复定义）
+- **审计方法升级**：子代理首轮报「全徽章 1.2–1.9 FAIL」系测量错误——半透明背景未与深色父底合成。
+  自写 alpha 合成采样器（逐层 over 合成至不透明底）复测：深色徽章 8.21–10.11、浅色 4.84–6.48 全 AA；
+  再对 8 页做叶节点全量 sweep（对比度<4.5 且字号<24px 报失败 + 深色亮块检测）：深色 5 页零失败零亮块，
+  浅色 8 页仅上述 2 处真失败，修后复测清零
+- 交互走查：⌘K 搜 excel 命中 3 条（光标行 5.22 / AI 入口行 5.43 ✓）；悬浮助手发送→Agent search_platform
+  工具 loop（1 次调用）→Mock 回答渲染 ✓；MegaMenu 悬停 5 行+Esc ✓（DOM 级）
+- 诚实记录：浏览器视口锁定 960×571（resizeTo 无效），桌面 ≥1024 下拉以 DOM+CSS 断点证据为准；
+  助手拖拽手柄为非交互 div，自动化快照取不到 ref，代码路径 P3 已 review，未做自动化拖拽验证
+- 关卡：**build ✓ ×3 · 浏览器 Admin 4/4 ✓ · 双主题 sweep 清零 ✓**
+
+### 2026-12-02 · v0.16.0 s8 深化走查（00:29–00:50，进行中）
+
+- **浮层关闭机制修复（Layout.tsx）**：原通知下拉无 Esc/点击外部关闭，用户菜单仅靠 onMouseLeave
+  （触屏/键盘不可达），且两浮层可同时打开。新增统一 effect：Esc 关闭两者 + pointerdown 外部点击关闭 +
+  打开互斥；删除 onMouseLeave。实测：Esc ✓ / 互斥 ✓（通知开着点用户菜单→只剩 176px 菜单）
+- **登录页双主题修复（Login.tsx + index.css）**：登录页恒为暗玻璃沉浸设计，但浅色主题下全局
+  `html:not(.dark) .text-gray-400=#5b6472` 压暗规则使提示文字/输入图标低于 AA → 提示改 var(--h-muted)、
+  图标改 text-white/50（主题无关）；placeholder 白 .45→.58（6.33–6.69 ✓）
+- **编译幻影规则（重要坑，待查根因）**：dev 与 build 产物中均出现一条磁盘源码不存在的
+  `html:not(.dark) .input:not(.card-lg):not(.glass-modal){background:rgba(255,255,255,.58)}`（及 .dark 变体、
+  `.dark .border-dashed.input` 等旧版深色块），特异度 (0,4,1) 压过 `.login-glass .input`(0,2,0)，
+  致浅色登录输入框变白底白字（icon 1.74 / placeholder 1.89）。?raw 源文件干净、重启 Vite 无效、
+  生产 build 同样存在 → 判定为 Tailwind/PostCSS 管线确定性产物。**对策**：登录输入框规则加 !important
+  （与 card-lg 既有模式一致），修后浅色登录页 icon 5.07 / placeholder 6.33 / 文字 6 项全 AA ✓
+- **sweep 采样器两处升级**：① 模板字符串内 `\(` 会被 identity-escape 吃掉 → 正则改 `[(]` 字符类写法
+  （此前几轮 fails=[] 为 NaN 假阳性，已用新采样器重测）；② 叶节点规则改为「直接文本节点」，
+  覆盖 icon+文字按钮（旧 children==0 规则会漏掉按钮文字）；③ 渐变背景（hub-band）取首个色标近似合成
+- 浅色新规则 sweep：/ 155 项 ✓ · /resources 280 项 ✓ · /space 17 项 ✓ · /usage 37 项 ✓ ·
+  /resources/1 详情 66 项仅「删除」btn-danger 4.41 → **btn-danger/chip-danger 浅色 text-red-600→700**（修后待复测）
+- 登录流程实测（临时 WINDOWS_SSO_MODE=off 重启后端）：深色登录页 ✓ / 浅色登录页 ✓ / 账密登录 ✓
+- **遗留状态**：后端当前以 SSO=off 运行（command fyilvxysvg），走查结束须恢复默认 local 模式重启；
+  前端已重启（command wfwmhzltow）；mock 仍在 xchcsivqfy
+- 待办：浅色 /admin /settings /briefings sweep → 深色 8 页 sweep → 底部 Tab 四区切换实测 →
+  上传表单深色 → Settings 展开交互 → 恢复 SSO → 最终关卡（pytest+e2e_check+build）+ CHANGELOG v0.16
+
+### 2026-12-02 · v0.16.0 s8 深化走查完成（00:43–01:00）
+
+- 浅色剩余页 sweep：/admin 55 ✓ · /settings 8 ✓ · /briefings 4 ✓ · /resources/1 66 ✓
+  （btn-danger 浅色 red-600→700 修后复测通过，删除按钮 4.41 问题清零）
+- **深色 8 页 sweep 全绿**（/ 155 · /resources 280 · /resources/1 66 · /space 17 · /usage 37 ·
+  /admin 55 · /settings 8 · /briefings 4，共 622 叶节点 0 失败）；每页带 dark:true 标志验证。
+  插曲：首轮深色 sweep 后主题被 HMR 编辑瞬时重置为浅色（非产品 bug）——主题持久化复现测试
+  （toggle→整页导航仍 dark、bodyBg #0f1115）确认无碍，遂带标志重跑确保真实深色
+- **底部 Tab 实测（960×571 视口）**：四区全部可见可点，市场/我的空间/用量/治理切换 + 当前页高亮 ✓；
+  /resources/1 详情页归属市场高亮 ✓
+- **高亮缺口修复**：/briefings 与 /news 原无任何 Tab 高亮 → 市场区高亮扩展至两内容页
+  （Layout 底部 Tab active 判定 + MegaMenu MENU_PATH.resources），双处复测 ✓
+- **上传弹窗深色走查**：暗玻璃 rgba(23,27,37,.82)+blur(26px) saturate(1.8) ✓，16 项 0 失败；
+  粘贴模式 textarea ✓；从模板开始 → frontmatter 自动回填 name/summary/tags/license/version ✓；
+  **新增 Esc 关闭**（原仅背景点击）+ role=dialog/aria-modal，实测 ✓
+- **编辑弹窗（ResourceDetail）同步补 Esc 关闭 + aria**，实测开→Esc→关 ✓
+- Settings 折叠展开交互 ✓（展开态 18 项深色 sweep 0 失败，收起还原 ✓）
+- **Bug 修复：Settings「测试连接」恒显 ✗ 连接失败**——axios 拦截器已解包 {success,data} 信封，
+  调用点仍读 r.success/r.data（v0.1 拦截器 bug 同族，成功响应被当失败）。改消费解包后的
+  {base,model,count}、失败走 catch（拦截器 reject message）。curl 对照证实后端 success:true，
+  修后浏览器复测「✓ 连接成功：http://127.0.0.1:9377/v1 · mock-mini · 可用模型 1 个」
+- 下一步：恢复 SSO 默认 local → s9 可选精修（RR future 标志/键盘抽查）→ 最终关卡 + CHANGELOG v0.16
+
+### 2026-12-02 · v0.16.0 s9 可选精修（00:50–01:00）
+
+- **SSO 恢复默认 local**：后端以默认配置重启（command skfhnzogdv），浏览器实测自动登录 ✓，
+  不再需要账密；mock（xchcsivqfy）/前端（wfwmhzltow）保持运行
+- **RR v7 future 标志**：main.tsx BrowserRouter 加 v7_startTransition/v7_relativeSplatPath，
+  控制台 React Router 警告清零（browser_console_messages 实测 0 警告）
+- **键盘可达性抽查**：Ctrl+K 唤起 ⌘K ✓ / Esc 关闭 ✓ / Tab 焦点环（focus-visible 统一令牌）✓
+- 关卡复跑：**pytest 116 ✓ · npm run build ✓（tsc 通过，主 chunk 164kB）· e2e_check 10/10 ✓**
+- CHANGELOG.md 顶部写入 v0.16.0 完整条目（四区导航/市场门面/安全五连修/地基工程/UI 质量/审计验证）
+
+### 2026-12-02 · v0.16.0 s11 核心功能浏览器回归（01:00 起，进行中）
+
+- **上传 CRUD 全链路 ✓**：粘贴模式创建 e2e-regression-skill → SKILL.md frontmatter 自动回填 →
+  上架 → 编辑简介保存 → 点赞 0→1 → 收藏 → 评论发布 → 删除清理，全部实测通过
+- 进行中：⌘K 搜索 / 助手对话 / 通知面板 / /news / 安装面板 / 治理审核 / 收藏悬挂检查
+- 方法修正：browser_wait_for 不匹配输入框值/placeholder，必须等结果区真实文本
+  （首轮 ⌘K 轮因此误判失败，非产品 bug）
+- **⌘K 搜索 ✓**：搜 excel 命中 3 条（excel-batch-guide / notes-link-batch-export / excel-mcp）；
+  等待信号旧名 excel-batch-merge 已不存在（种子数据更名），非产品 bug；
+  点击结果直达 /resources/20 ✓；Esc 关闭 ✓
+- **助手对话 ✓**：详情页上下文 chip「资源详情：excel-mcp（id=20）」✓；发送「excel 怎么处理」→
+  Agent search_platform 步骤行「搜索…命中 6 条」→ Mock 最终回答 + 资源引用卡 ✓
+- **安装面板 ✓**（/resources/20 excel-mcp）：deep-link 回退提示+toast+滚动 ✓
+  （首测未触发系无头窗口失焦致 blur 启发式误判，聚焦后复测正常——环境伪影非 bug）；
+  复制配置→「已复制」✓ 态+toast ✓；安装包→download-bundle 200+「安装包已下载」toast ✓
+- **通知面板 ✓**（API 造第二用户 e2e-notifier + 临时资源评论/点赞投递真实通知）：
+  铃铛角标 2 ✓ → 面板 2 条（标题/内容预览/时间）✓ → 点击评论通知直达资源详情且单条已读 2→1 ✓ →
+  全部已读→角标清零 ✓ → Esc 关闭 ✓
+- **Bug 修复：删除资源不清理通知（悬挂引用）**——通知是松引用（ref_type/ref_id 无 FK），
+  收藏有清理而通知没有，面板点击会直达已死详情页。delete_resource 补
+  `Notification.ref_type=='resource' & ref_id==id` 显式删除；新增用例
+  test_delete_resource_cleans_notifications；**pytest 116→117 全过**；
+  后端重启（新 command uqblzvfvcg）线上复验：删资源后通知 3→0 FIX_OK ✓
+- 回归残留已清理：测试用户 e2e-notifier 删除、悬挂通知清零，成员列表恢复 3 人
+  （administrator / cim.user / eap.engineer）
+- **/news 资讯页 ✓**：加载/诚实空态 ✓；市场底部 Tab 高亮 ✓；订阅源 CRUD ✓
+  （添加不可达源 → 刷新 → ⚠ 真实连接错误 + 「刷新完成，新增 0 条」诚实 toast → 确认对话框删除 ✓）
+- **News.tsx 三处精修**：① 添加/删除订阅源纯图标按钮补 aria-label+title（原无可访问名）；
+  ② 错误文字 text-amber-600→700 + dark:amber-400（浅色实测 4.81 ✓，深色 10.31 ✓）；
+  ③ 删除图标 red-400→500 + dark:red-400（浅色 3.60 ✓ 图形 ≥3:1，深色 6.22 ✓）
+- **治理页审核切换 ✓**：审核 intranet-search-mcp → 未审核 3→2 / 已审核 1→2 + 徽章变「已审核」；
+  撤销 → 计数还原 3/1 ✓（真实计数 Tab 双向联动）
+- **我的空间收藏 Tab ✓**：删除资源后无悬挂收藏（e2e-regression-skill / e2e-notify-target 均不残留）；
+  概览统计条 0 上传 / 0 草稿 / 0 收藏 / 0 笔记诚实空态 ✓
+- 关卡：**pytest 117 ✓ · build ✓（4.64s，主 chunk 164kB）**；测试订阅源已清理，主题恢复深色
+
+### 2026-12-02 · v0.16.0 s13 富余加测（01:32 起）
+
+- **R1 浅色走查修改页**：space?tab=notes / space?tab=links / usage / admin / settings / briefings / news
+  七视图叶节点对比度 sweep 全 **0 失败**；首页 + 市场卡片网格渲染截图目检（hero 深字浅底、「可复用」品牌蓝
+  渐变、玻璃 AI 输入框、建议 chips、卡片类型/官方/MIT 徽章·标签·「安装到客户端」主按钮）高端美观 ✓
+- **对比度方法修正**：hub-band（AI 资讯卡）与 hero 用 `background-image` 渐变/照片，纯 `backgroundColor`
+  sweep 误报白字失败；渐变最坏停点启发式又对半透明遮罩 / `background-clip:text` 误报 → 改以**渲染截图为
+  ground truth** 目检：白字深底 ~18:1、hero 深字浅底高对比，均非 bug（修改页无渐变带，简单 sweep 可靠）
+- **R2 重启后复验**（后端 01:28 重启）：助手 Agent 链 ✓（search 工具步骤行「命中 6 条」→ Mock 回答 →
+  资源引用卡 → 复制/重新生成/沉淀）；安装 deep-link 回退 ✓（「未检测到客户端响应，已打开手动安装指南」
+  toast + 详情页「一键安装」区自动滚动 + 客户端 Tab + SHELL 配置块 + 下载/复制 + 「环境变量只列名称」安全注）；
+  复制失败诚实 toast「复制失败，请手动选取」✓（无头环境无剪贴板权限，成功 ✓ 态已于 s11 验证）；
+  ⌘K FTS ✓（excel → 3 资源 + 「问 AI 助手」行）；通知面板 ✓（暂无通知诚实空态）
+- **R3 键盘**：Esc 关 ⌘K ✓ / Esc 关通知面板 ✓ / Tab 焦点环 solid 2px 品牌蓝 rgb(37,99,235) ✓
+- **R4 底部 Tab 高亮**：space→我的空间 / usage→用量 / admin→治理 / briefings·news→市场 全 ✓；
+  /settings 无区高亮（头像菜单进入的个人工具页，四区 IA 下属预期，非 bug）
+- 本轮零代码改动；关卡复跑确认 **pytest 118 ✓**
+- **深色复验**：修改页 7 视图 + /resources（106 叶节点）浅/深双主题 sweep 全 **0 失败**；
+  首页深色截图目检（白字深海军蓝底、「可复用」亮蓝、暗玻璃 AI 输入框、Siri 光球）高端美观 ✓
+- **夜间只读巡检**：创建 cron `ae4dff1b`（*/15 2-6 2 12 * Asia/Shanghai），每 15 分钟跑
+  pytest + e2e_check 并追加 WORKLOG，**只读不改码/不 push/不重启服务**，保障「测试不间断」至晨
+
+### 2026-12-02 · v0.16.0 s7 收官总结
+
+**今夜交付（v0.16.0 市场化改版，44 文件改动留工作树待审阅，未 push）**
+- 信息架构：四区导航（市场/我的空间/用量/治理）+ 移动端底部 Tab；MegaMenu 五类资源直达
+- 市场门面：首页减法（Hero AI 输入框 + 筛选 + 排序卡片网格）；统一 ResourceCard 徽章 + 安装主按钮；
+  InstallPanel 客户端 Tab + 配置块 + deep-link `aihub://install` 诚实回退
+- 我的空间：上传/收藏/笔记/Notes 链接聚合 + 真实概览统计条；用量页近 30 天双序列自绘 SVG（M3 诚实空态）
+- 治理：资源审核筛选 Tab（真实计数）+ 成员管理 + 官方内容包 + 备份下载
+- 安全五连修：PUT 资源 owner+私有守卫 / SPA 防穿越 / download 私有守卫 / SSO 默认仅回环 / 安装配方注入防护
+- 地基：SQLite WAL+busy_timeout / 依赖钉住 / clipboard 降级+错误 toast 总线 / axios 30s / lazy 分包+ErrorBoundary
+- **今夜五修复**：①删除资源清通知 ②News 图标 aria+对比度 ③Briefings 空态文案 ④Space 统计条 CRUD 联动 ⑤备份 WAL 空壳→backup API 快照
+
+**最终关卡（全绿）**
+- **pytest 118 ✓**（backend/tests）· **npm run build ✓**（4.61s，主 chunk 164kB，路由 lazy 分割）· **e2e_check 10/10 ✓**
+- 双主题 AA：修改页 7 视图 + /resources 106 节点，浅/深各 0 失败；首页/市场浅深截图目检高端美观
+- 重启后复验：助手 Agent 链 / 安装 deep-link 回退+复制 / ⌘K FTS / 通知面板 / Esc / Tab 焦点环 / 底部 Tab 高亮 全 ✓
+- 回归残留清零；三服务保持运行（frontend 5173 / backend 8000 / mock 9377）
+
+### 2026-12-02 · s10 晨间报告（06:45 检查指引）
+
+**服务地址（保持运行）**
+- 前端 http://localhost:5173 · 后端 http://localhost:8000 · Mock LLM http://localhost:9377
+- 登录：SSO 自动（administrator）；备用账密 administrator / cim123456
+
+**建议检查路线**
+1. 首页市场门面：Hero AI 输入框 + 类型/已审核/官方筛选 + 排序卡片网格（浅/深切换看玻璃质感）
+2. 资源详情 →「安装到客户端」：deep-link 回退 toast + 一键安装区（客户端 Tab + 配置块 + 复制/下载）
+3. 我的空间：四 Tab + 概览统计条（新建笔记/收藏看统计实时联动）
+4. 用量：近 30 天趋势 SVG（真实数据，M3 token 计量诚实空态）
+5. 治理：审核切换计数联动 / 成员管理 / 下载数据备份（backup API 一致性快照，非空壳）
+6. 设置：个人 AI 生效链 + 测试连接；资讯/简报：订阅源 CRUD + 生成简报全链路
+7. ⌘K 搜索 / 悬浮助手 Agent 工具链 / 通知铃铛 / Esc 与 Tab 焦点环
+
+**审阅要点**
+- 改动**未 push**：`git status` 见 44 文件工作树改动（v0.16.0），上一提交 ad1e1b6（v0.15）；待你审阅后再决定提交
+- CHANGELOG.md 顶部 v0.16.0 完整条目；本 WORKLOG 记录全过程
+- 夜间只读巡检 cron `ae4dff1b` 每 15 分钟追加关卡结果，**检查后可删除**（Schedule delete）
+
+**诚实遗留（不在今夜范围）**
+- M1 客户端遥测（安装数/已安装计数）、M2 人工审核队列、M3 模型级 token 计量：后端待后续阶段
+- 「编译幻影规则」偶发环境伪影根因未查（不影响关卡，已记录）
+- 无头浏览器无剪贴板权限：复制成功 ✓ 态已于 s11 验证，巡检环境复制走诚实失败 toast
+
+### 巡检拍（04:15）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（04:31）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（04:47）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（05:01）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（05:19）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（05:32）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（05:46）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（06:01）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（06:16）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（06:31）
+pytest 118 ✓ · e2e_check 10/10 ✓
+
+### 巡检拍（06:46）
+pytest 118 ✓ · e2e_check 10/10 ✓

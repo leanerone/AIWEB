@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, Link2, Loader2, Mail } from 'lucide-react'
 import { api } from '../services/api'
+import { copyText } from '../utils/clipboard'
 import { useToast } from './ui/Toast'
 import type { NotesParsed } from '../types'
 
@@ -44,8 +45,10 @@ export function NotesLinkCard({ initialRaw = '', onSaved, compact }: Props) {
   }
 
   const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text)
-    toast('success', '已复制链接')
+    try {
+      await copyText(text)
+      toast('success', '已复制链接')
+    } catch { toast('error', '复制失败，请手动选取') }
   }
 
   const save = async () => {

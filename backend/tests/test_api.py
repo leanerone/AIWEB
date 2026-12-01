@@ -13,6 +13,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{Path(tempfile.mkdtemp()) / 'test.sqlit
 os.environ.setdefault("JWT_SECRET", "test-secret-for-pytest-only")
 os.environ.setdefault("DEFAULT_USER_PASSWORD", "test123456")
 os.environ.setdefault("ENABLE_SCHEDULER", "0")  # 测试不跑 RSS 自动刷新/自动备份线程
+os.environ.setdefault("WINDOWS_SSO_MODE", "any")  # TestClient host 非回环，显式放开 SSO 供夹具使用
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -188,6 +189,21 @@ class TestResourceApi:
         assert not r["external_url"]
         client.delete(f"/api/resources/{r['id']}", headers=auth(token))
 
+    def test_verified_filter(self, token):
+        """verified=1 只返回已审核资源（首页「已审核」筛选）。"""
+        from services.auth_service import generate_token
+        admin = auth(generate_token("administrator", "admin"))
+        rid = self._create(token, name="vfilter-mcp", type="mcp").json()["data"]["id"]
+        rid2 = self._create(token, name="vfilter-plain", type="mcp").json()["data"]["id"]
+        assert client.post(f"/api/admin/verify/{rid}", json={"verified": True},
+                           headers=admin).status_code == 200
+        lst = client.get("/api/resources?keyword=vfilter&verified=1",
+                         headers=auth(token)).json()["data"]
+        names = [i["name"] for i in lst["items"]]
+        assert "vfilter-mcp" in names and "vfilter-plain" not in names
+        client.delete(f"/api/resources/{rid}", headers=auth(token))
+        client.delete(f"/api/resources/{rid2}", headers=auth(token))
+
 
 class TestMemoApi:
     def test_crud(self, token):
@@ -237,6 +253,29 @@ class TestAiAndAdminApi:
         resp = client.get("/api/admin/backup", headers=auth(token))
         # SSO 建的普通用户应被拒；管理员则 200
         assert resp.status_code in (200, 403)
+
+    def test_admin_backup_consistent_snapshot(self):
+        import os
+        import sqlite3
+        import tempfile
+
+        from services.auth_service import generate_token
+        admin_tok = generate_token("administrator", "admin")
+        resp = client.get("/api/admin/backup", headers=auth(admin_tok))
+        assert resp.status_code == 200
+        assert resp.content[:15] == b"SQLite format 3"
+        # WAL 模式主文件可能是空壳；一致性快照必须含完整 schema（多页）
+        assert len(resp.content) > 4096
+        with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as f:
+            f.write(resp.content)
+            p = f.name
+        try:
+            con = sqlite3.connect(p)
+            tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+            con.close()
+        finally:
+            os.unlink(p)
+        assert "users" in tables and "resources" in tables
 
     def test_briefing_empty_rss(self, token):
         resp = client.post("/api/ai/briefing", headers=auth(token))
@@ -575,6 +614,23 @@ class TestNotificationApi:
                           headers=auth(admin_tok)).json()["data"]["unread"] == 0
 
         client.delete(f"/api/resources/{rid}", headers=auth(admin_tok))
+
+    def test_delete_resource_cleans_notifications(self, token):
+        """删除资源后，指向它的通知应一并清理（松引用无 FK，需显式删除）。"""
+        from services.auth_service import generate_token
+
+        admin_tok = generate_token("administrator", "admin")
+        rid = client.post("/api/resources", data={"type": "tool", "name": "notify-dangling"},
+                          headers=auth(admin_tok)).json()["data"]["id"]
+        client.post(f"/api/resources/{rid}/comments", json={"content": "会悬挂的评论"},
+                    headers=auth(plain_user_token()))
+        client.post(f"/api/resources/{rid}/like", headers=auth(plain_user_token()))
+        data = client.get("/api/notifications", headers=auth(admin_tok)).json()["data"]
+        assert any(n["ref_type"] == "resource" and n["ref_id"] == rid for n in data["items"])
+
+        client.delete(f"/api/resources/{rid}", headers=auth(admin_tok))
+        data2 = client.get("/api/notifications", headers=auth(admin_tok)).json()["data"]
+        assert not any(n["ref_type"] == "resource" and n["ref_id"] == rid for n in data2["items"])
 
 
 class TestQueryExpression:

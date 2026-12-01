@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api } from '../services/api'
+import { toast } from '../components/ui/Toast'
 import type { ChatSessionItem } from '../types'
 
 /** Agent 工具轨迹步骤（任务卡数据源） */
@@ -258,7 +259,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
         session_id: state.sessionId,
         message: text.trim(),
         page_context: pageCtx || null,
-      }).catch((e) => console.warn(e.message))
+      }).catch((e) => toast('error', e.message))
     },
 
     stop: () => abortRef?.abort(),
@@ -273,7 +274,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
       })
       // 助手回答都出自 Agent 循环，重新生成同样走 Agent 通道（保留工具上下文）
       run('/api/agent/run', { session_id: state.sessionId, regenerate: true })
-        .catch((e) => console.warn(e.message))
+        .catch((e) => toast('error', e.message))
     },
 
     resolveConfirm: (approved) => {
@@ -281,7 +282,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
       if (!c || get().streaming) return
       set({ pendingConfirm: null, historyOpen: false })
       set((s) => ({ messages: [...s.messages, { role: 'assistant', content: '' }] }))
-      run('/api/agent/resume', { run_id: c.runId, approved }).catch((e) => console.warn(e.message))
+      run('/api/agent/resume', { run_id: c.runId, approved }).catch((e) => toast('error', e.message))
     },
 
     answerAsk: (answer) => {
@@ -290,7 +291,7 @@ export const useAssistant = create<AssistantState>((set, get) => {
       set({ pendingAsk: null, historyOpen: false })
       // 用户回答 + 空 assistant 气泡：resume 的 delta/done 要写到助手气泡，不能并进用户气泡
       set((s) => ({ messages: [...s.messages, { role: 'user', content: answer.trim() }, { role: 'assistant', content: '' }] }))
-      run('/api/agent/resume', { run_id: a.runId, answer: answer.trim() }).catch((e) => console.warn(e.message))
+      run('/api/agent/resume', { run_id: a.runId, answer: answer.trim() }).catch((e) => toast('error', e.message))
     },
 
     delSession: (id) => {

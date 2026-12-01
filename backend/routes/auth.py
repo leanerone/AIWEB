@@ -54,8 +54,17 @@ class LoginRequest(BaseModel):
 
 
 @router.get("/windows")
-def windows_sso(db: Session = Depends(get_db)):
-    """Windows 域 SSO：后端进程账号自动登录（域内电脑本机启动即用）"""
+def windows_sso(request: Request, db: Session = Depends(get_db)):
+    """Windows 域 SSO：后端进程账号自动登录（域内电脑本机启动即用）。
+    默认仅回环可访问：服务器部署时远程调用者会冒用进程账号（可能是管理员），
+    远程一律走账密登录。WINDOWS_SSO_MODE=local/off/any。"""
+    mode = settings.WINDOWS_SSO_MODE
+    if mode == "off":
+        raise HTTPException(status_code=404, detail="Windows SSO 未启用")
+    if mode == "local":
+        ip = request.client.host if request.client else ""
+        if ip not in ("127.0.0.1", "::1", "localhost"):
+            raise HTTPException(status_code=403, detail="Windows SSO 仅限本机访问，远程请使用账密登录")
     info = auth_service.get_current_windows_user()
     user = _ensure_user(db, info["username"], display_name=info["username"])
     return {

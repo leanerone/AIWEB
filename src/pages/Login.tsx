@@ -89,13 +89,13 @@ export function Login() {
               Windows 域自动登录不可用（可能在非域环境或跨机器访问），请使用账号登录
             </div>
             <div className="relative">
-              <UserRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <UserRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/50" />
               <input className="input pl-10" placeholder="用户名" value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && manualLogin()} />
             </div>
             <div className="relative">
-              <KeyRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <KeyRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/50" />
               <input className="input pl-10" type="password" placeholder="密码" value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && manualLogin()} />
@@ -104,7 +104,7 @@ export function Login() {
               {busy ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} />}
               登录
             </button>
-            <p className="text-center text-xs text-gray-400">初始内置账号密码见 backend/.env 说明</p>
+            <p className="text-center text-xs" style={{ color: 'var(--h-muted)' }}>初始内置账号密码见 backend/.env 说明</p>
           </div>
         )}
       </motion.div>

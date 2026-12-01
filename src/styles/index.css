@@ -60,7 +60,7 @@ body {
     @apply btn bg-white text-ink border border-gray-200 hover:border-brand-400 hover:text-brand-600;
   }
   .btn-danger {
-    @apply btn bg-red-50 text-red-600 border border-red-100 hover:bg-red-100;
+    @apply btn bg-red-50 text-red-700 border border-red-100 hover:bg-red-100;
   }
   .input {
     @apply w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm outline-none
@@ -69,6 +69,11 @@ body {
   .chip {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
   }
+  /* 语义徽章四态：verified 绿 / pending 琥珀 / danger 红 / info 蓝（全站统一） */
+  .chip-verified { @apply chip border border-emerald-200 bg-emerald-50 text-emerald-700; }
+  .chip-pending { @apply chip border border-amber-200 bg-amber-50 text-amber-700; }
+  .chip-danger { @apply chip border border-red-100 bg-red-50 text-red-700; }
+  .chip-info { @apply chip border border-brand-100 bg-brand-50 text-brand-700; }
   .gradient-text {
     @apply bg-clip-text text-transparent;
     background-image: var(--brand-grad);
@@ -130,6 +135,10 @@ body {
 .dark .shadow-bentoHover { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 18px 40px -18px rgba(37, 99, 235, 0.4); }
 .dark .shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
 .dark .chip.bg-gray-100 { background: #202532; color: #97a2b5; }
+.dark .chip-verified { color: #6ee7b7; border-color: rgba(16, 185, 129, .25); }
+.dark .chip-pending { color: #fcd34d; border-color: rgba(245, 158, 11, .25); }
+.dark .chip-danger { color: #f87171; border-color: rgba(239, 68, 68, .25); }
+.dark .chip-info { color: #bfd3ff; border-color: rgba(37, 99, 235, .3); }
 .dark .input { background: #151821; border-color: #2a2f3d; color: #e6ebf2; }
 .dark .input:focus { border-color: var(--accent); }
 .dark .btn-ghost { background: #151821; color: #e6ebf2; border-color: #2a2f3d; }
@@ -156,6 +165,25 @@ body {
 .dark .bg-violet-200\/40 { background: rgba(139, 92, 246, 0.08); }
 .dark .dark\:bg-dark-card { background: #1a1f2b; }
 /* markdown 深色 */
+/* 深色语义文字色：600/700 档在深底上低于 AA，统一提亮到对应 300/400 档（徽章/链接/图标共用） */
+.dark .text-brand-600, .dark .text-brand-700 { color: var(--accent-soft); }
+.dark .hover\:text-brand-600:hover, .dark .hover\:text-brand-700:hover { color: var(--accent-soft); }
+.dark .hover\:bg-brand-50:hover { background: rgba(37, 99, 235, 0.14); }
+.dark .text-emerald-600, .dark .text-emerald-700 { color: #6ee7b7; }
+.dark .text-amber-600, .dark .text-amber-700 { color: #fcd34d; }
+.dark .text-sky-600, .dark .text-sky-700 { color: #7dd3fc; }
+.dark .text-violet-600, .dark .text-violet-700 { color: #c4b5fd; }
+.dark .text-red-600, .dark .text-red-700 { color: #f87171; }
+.dark .bg-rose-50 { background: rgba(244, 63, 94, 0.12); }
+.dark .bg-violet-50 { background: rgba(139, 92, 246, 0.12); }
+.dark .hover\:bg-violet-50:hover { background: rgba(139, 92, 246, 0.12); }
+.dark .hover\:bg-red-50:hover { background: rgba(239, 68, 68, 0.12); }
+.dark .bg-brand-50\/60 { background: rgba(37, 99, 235, 0.1); }
+.dark .btn-danger:hover { background: rgba(239, 68, 68, 0.2); }
+.dark .border-rose-100, .dark .border-rose-200 { border-color: rgba(244, 63, 94, 0.25); }
+.dark .text-rose-600 { color: #fda4af; }
+.dark .hover\:text-rose-600:hover { color: #fda4af; }
+.dark .md-body a { color: var(--accent-soft); }
 .dark .md-body { color: #c3cbd8; }
 .dark .md-body h1, .dark .md-body h2, .dark .md-body h3 { color: #e6ebf2; }
 .dark .md-body code { background: #202532; color: #bfd3ff; }
@@ -293,8 +321,10 @@ body {
   backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
   box-shadow: 0 30px 70px -25px rgba(0,0,0,.65), 0 2px 10px rgba(0,0,0,.2);
 }
-.login-glass .input { background: rgba(255,255,255,.06); border-color: var(--h-line); color: #fff; }
-.login-glass .input::placeholder { color: rgba(255,255,255,.45) }
+/* !important：编译产物中存在一条高特异度的 .input:not(...) 玻璃规则（来源待查，dev/build 均现），
+   会把浅色主题下的登录输入框压成白底，白字不可读；登录输入框必须恒为暗玻璃 */
+.login-glass .input { background: rgba(255,255,255,.06) !important; border-color: var(--h-line) !important; color: #fff !important; }
+.login-glass .input::placeholder { color: rgba(255,255,255,.58) }
 .login-glass .input:focus { border-color: rgba(255,255,255,.35); box-shadow: 0 0 0 4px rgba(255,255,255,.08) }
 .login-glass .btn-ghost { background: rgba(255,255,255,.08); color: #fff; border-color: var(--h-line) }
 
@@ -544,6 +574,12 @@ html:not(.dark) .text-gray-400 { color: #5b6472; }
   border-color: rgba(255, 255, 255, .13);
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .12),
               0 24px 60px -22px rgba(0, 0, 0, .7);
+}
+
+/* 统一焦点环：全键盘可达，品牌蓝（输入框自有 focus ring，不叠加） */
+:where(button, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,10 +3,11 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ChevronDown } from 'lucide-react'
 import { useLiquidGlass } from '../hooks/useLiquidGlass'
+import { useAuth } from '../stores/auth'
 
 /**
- * 顶栏导航 = 普通路由项（首页/资讯/简报/笔记/设置，与页面同风格、当前页高亮）
- *          + 一个变形下拉面板（资源库）。
+ * 顶栏导航 = 四区（市场/我的空间/用量/治理，当前页高亮）
+ *          + 市场的变形下拉面板（五类资源直达 + 完整目录入口）。
  *
  * 「AI 能力」下拉已移除：AI 助手有悬浮球 / 英雄带按钮 / ⌘+J 三重入口，资讯已升级为独立顶栏导航，
  * 下拉里的两张卡都是重复入口。
@@ -21,27 +22,30 @@ import { useLiquidGlass } from '../hooks/useLiquidGlass'
 
 const RES_ITEMS = [
   { to: '/resources?type=skill', title: 'Skills 技能包', desc: 'SKILL.md 规范技能，上传自动提取元数据', img: '/hero/p-skills-code.jpg' },
+  { to: '/resources?type=mcp', title: 'MCP 服务', desc: 'server.json 标准清单，一键安装到客户端', img: '/hero/p-plugin-robot.jpg' },
+  { to: '/resources?type=agent', title: 'Agent 智能体', desc: '完整角色与工作流，接入 DeepSeek Harness', img: '/hero/c-ai-network.jpg' },
   { to: '/resources?type=tool', title: '小工具', desc: '脚本与小程序，覆盖排障、报表、批处理', img: '/hero/p-tools-desk.jpg' },
   { to: '/resources?type=plugin', title: '插件', desc: 'IDE 与平台扩展，团队内一键分发', img: '/hero/p-plugin-robot.jpg' },
-  { to: '/memos#links', title: 'Notes 链接库', desc: 'notes:// 解析归档，一键唤起本机客户端', img: '/hero/p-notes-library.jpg' },
 ]
 const MENUS = ['resources'] as const
 type MenuId = typeof MENUS[number]
 
 const MENU_PATH: Record<MenuId, string[]> = {
-  resources: ['/resources'],
+  resources: ['/resources', '/briefings', '/news'],
 }
 
 export function MegaMenu() {
   const nav = useNavigate()
   const { pathname } = useLocation()
+  const isAdmin = useAuth((s) => s.user?.role === 'admin')
   const rootRef = useRef<HTMLElement>(null)
   const closeRef = useRef<() => void>(() => {})
   const [current, setCurrent] = useState<MenuId | null>(null)
   // 面板常驻 DOM（靠 opacity/visibility 切换），无需 enabled 门控
   const ddGlassRef = useLiquidGlass<HTMLDivElement>({ radius: 14, level: 'focused' })
 
-  const menuActive = (id: MenuId) => MENU_PATH[id].some((p) => pathname.startsWith(p))
+  const menuActive = (id: MenuId) =>
+    MENU_PATH[id].some((p) => pathname.startsWith(p)) || (id === 'resources' && pathname === '/')
 
   useEffect(() => {
     const navEl = rootRef.current
@@ -121,7 +125,8 @@ export function MegaMenu() {
     triggers.forEach((t) => {
       const menu = t.dataset.menu as MenuId
       on(t, 'pointerenter', (e: PointerEvent) => { if (e.pointerType === 'mouse') open(menu) })
-      on(t, 'click', () => (cur === menu ? close() : open(menu)))
+      // 点击「市场」直达门面页；悬停才展开类型下拉（键盘 Enter 同样直达）
+      on(t, 'click', () => { close(); nav('/') })
     })
     on(navEl, 'pointerenter', () => window.clearTimeout(closeTimer))
     on(navEl, 'pointerleave', (e: PointerEvent) => { if (e.pointerType === 'mouse') scheduleClose() })
@@ -193,27 +198,30 @@ export function MegaMenu() {
   return (
     <nav ref={rootRef} className="mega-nav" aria-label="主导航">
       <div className="flex items-center gap-1.5">
-        {plain('/', '首页', true)}
-        {trigger('resources', '资源库')}
-        {plain('/news', '资讯')}
-        {plain('/briefings', '简报')}
-        {plain('/memos', '笔记')}
-        {plain('/settings', '设置')}
+        {trigger('resources', '市场')}
+        {plain('/space', '我的空间')}
+        {plain('/usage', '用量')}
+        {isAdmin && plain('/admin', '治理')}
       </div>
 
       <div className="mega-dd lg-edge" ref={ddGlassRef}>
         <div className="mega-panel panel-resources" id="p-resources">
-          <div className="flex flex-col gap-0.5 p-2">
-            {RES_ITEMS.map((it, i) => (
-              <a key={it.title} href={it.to} data-spa className={`mega-row${i === 0 ? ' is-active' : ''}`} data-img={i}>
-                <strong>{it.title}</strong>
-                <span>{it.desc}</span>
-              </a>
-            ))}
+          <div className="flex flex-col p-2">
+            <div className="flex flex-1 flex-col gap-0.5">
+              {RES_ITEMS.map((it, i) => (
+                <a key={it.title} href={it.to} data-spa className={`mega-row${i === 0 ? ' is-active' : ''}`} data-img={i}>
+                  <strong>{it.title}</strong>
+                  <span>{it.desc}</span>
+                </a>
+              ))}
+            </div>
+            <a href="/resources" data-spa className="mt-1 rounded-lg px-3 py-2 text-[13px] font-medium text-brand-600 transition hover:bg-brand-50">
+              浏览完整目录 →
+            </a>
           </div>
           <div className="mega-media" aria-hidden="true">
             {RES_ITEMS.map((it, i) => (
-              <img key={it.img} src={it.img} alt="" className={i === 0 ? 'is-active' : ''} loading="lazy" />
+              <img key={it.title} src={it.img} alt="" className={i === 0 ? 'is-active' : ''} loading="lazy" />
             ))}
           </div>
         </div>

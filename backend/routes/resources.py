@@ -11,7 +11,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from config import settings
-from database.models import Bookmark, Resource
+from database.models import Bookmark, Notification, Resource
 from database.session import get_db
 from routes.deps import get_current_user
 from routes.notifications import notify
@@ -69,6 +69,7 @@ def list_resources(
     order: str = "new",
     liked: int = 0,
     created_by: str = "",
+    verified: int = 0,
     page: int = 1,
     limit: int = 20,
     db: Session = Depends(get_db),
@@ -85,6 +86,8 @@ def list_resources(
         query = query.filter(Resource.liked_by.contains(user.username))
     if created_by:
         query = query.filter(Resource.created_by == created_by)
+    if verified:
+        query = query.filter(Resource.verified.is_(True))
     if keyword:
         like = f"%{keyword}%"
         query = query.filter(or_(Resource.name.like(like), Resource.summary.like(like),
@@ -312,6 +315,11 @@ def update_resource(resource_id: int, body: ResourceIn,
     r = db.get(Resource, resource_id)
     if not r:
         raise HTTPException(status_code=404, detail="资源不存在")
+    # 越权守卫：他人私有资源不可见（404 隐藏存在性）；非本人资源不可编辑
+    if getattr(r, "visibility", "public") == "private" and r.created_by != user.username and user.role != "admin":
+        raise HTTPException(status_code=404, detail="资源不存在")
+    if user.role != "admin" and r.created_by != user.username:
+        raise HTTPException(status_code=403, detail="只能编辑自己上传的资源")
     old_summary, old_content = r.summary, r.content
     # 更新前快照旧状态（版本历史）
     from database.models import ResourceVersion
@@ -388,6 +396,11 @@ def delete_resource(resource_id: int, db: Session = Depends(get_db),
         if p.exists():
             p.unlink(missing_ok=True)
     fts.deindex_resource(db, resource_id)  # 全文索引同步
+    # 通知是松引用（无 FK），随资源删除清理，避免面板点击直达已死页面
+    db.query(Notification).filter(
+        Notification.ref_type == "resource",
+        Notification.ref_id == resource_id,
+    ).delete(synchronize_session=False)
     db.delete(r)
     db.commit()
     return {"success": True}
@@ -395,9 +408,11 @@ def delete_resource(resource_id: int, db: Session = Depends(get_db),
 
 @router.get("/{resource_id}/download")
 def download_resource(resource_id: int, db: Session = Depends(get_db),
-                      _: object = Depends(get_current_user)):
+                      user: object = Depends(get_current_user)):
     r = db.get(Resource, resource_id)
     if not r or not r.file_path:
+        raise HTTPException(status_code=404, detail="该资源没有附件")
+    if getattr(r, "visibility", "public") == "private" and r.created_by != user.username and user.role != "admin":
         raise HTTPException(status_code=404, detail="该资源没有附件")
     path = Path(settings.UPLOAD_DIR) / r.file_path
     if not path.exists():
@@ -446,7 +461,11 @@ def download_bundle(resource_id: int, db: Session = Depends(get_db),
 
         recipes = install_recipes(r.type, r.name, manifest) if manifest else {}
         if r.type == "skill":
-            recipes = {"raw": f"mkdir -p ~/.agents/skills/{r.name} && 将 SKILL.md 放入该目录"}
+            from services.mcp_manifest import shell_safe
+
+            recipes = ({"raw": f"mkdir -p ~/.agents/skills/{r.name} && 将 SKILL.md 放入该目录"}
+                       if shell_safe(r.name) else
+                       {"raw": "在 ~/.agents/skills/ 下以资源名新建目录，将 SKILL.md 放入该目录"})
         nl = chr(10)
         install_md = nl.join(
             f"## {k}{nl}{nl}```{nl}{v}{nl}```" for k, v in recipes.items()) or "## 安装" + nl + "参考资源详情页。"

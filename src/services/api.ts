@@ -1,6 +1,7 @@
 import axios from 'axios'
 
-export const api = axios.create({ baseURL: '/api' })
+// 默认 30s 超时防挂起请求；简报生成等长任务在调用处单独放宽（200s）
+export const api = axios.create({ baseURL: '/api', timeout: 30000 })
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('aiweb_token')

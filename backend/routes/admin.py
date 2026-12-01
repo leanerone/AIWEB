@@ -1,7 +1,12 @@
 """管理路由：数据备份下载（仅管理员）。"""
+import sqlite3
+import tempfile
+from pathlib import Path
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from config import settings
 from database.session import engine
@@ -13,12 +18,26 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 @router.get("/backup")
 def backup(_: object = Depends(require_admin)):
-    """下载 SQLite 数据库文件备份"""
+    """下载 SQLite 数据库备份（backup API 在线一致性快照）。
+
+    WAL 模式下主文件可能只剩空壳（数据在 -wal 里），直接 FileResponse 主文件
+    会下载到几乎空的库，故先 backup 到临时快照再下载，响应结束后清理。
+    """
     url = settings.DATABASE_URL
     if not url.startswith("sqlite"):
         return {"success": False, "message": "仅 SQLite 模式支持备份下载"}
     db_path = url.replace("sqlite:///", "")
-    return FileResponse(db_path, filename="aiweb-backup.sqlite")
+    tmp = tempfile.NamedTemporaryFile(prefix="aiweb-backup-", suffix=".sqlite", delete=False)
+    tmp.close()
+    scon = sqlite3.connect(db_path)
+    dcon = sqlite3.connect(tmp.name)
+    try:
+        scon.backup(dcon)
+    finally:
+        dcon.close()
+        scon.close()
+    return FileResponse(tmp.name, filename="aiweb-backup.sqlite",
+                        background=BackgroundTask(Path(tmp.name).unlink, missing_ok=True))
 
 
 @router.post("/seed-content")

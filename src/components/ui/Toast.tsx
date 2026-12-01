@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { CheckCircle2, Info, XCircle } from 'lucide-react'
-import { createContext, useCallback, useContext, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 type ToastKind = 'success' | 'error' | 'info'
@@ -9,6 +9,12 @@ interface Toast { id: number; kind: ToastKind; text: string }
 const ToastCtx = createContext<(kind: ToastKind, text: string) => void>(() => {})
 
 export const useToast = () => useContext(ToastCtx)
+
+/** 模块级 toast 总线：供非组件上下文（zustand store / 服务层）发出用户可见提示 */
+let busListener: ((kind: ToastKind, text: string) => void) | null = null
+export function toast(kind: ToastKind, text: string) {
+  busListener?.(kind, text)
+}
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -19,6 +25,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((t) => [...t, { id, kind, text }])
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200)
   }, [])
+
+  useEffect(() => {
+    busListener = push
+    return () => { busListener = null }
+  }, [push])
 
   const icons = {
     success: <CheckCircle2 className="text-emerald-500" size={18} />,

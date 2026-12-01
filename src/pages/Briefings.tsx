@@ -24,7 +24,7 @@ export function Briefings() {
   const gen = async () => {
     setGenerating(true)
     try {
-      const d = await api.post<never, { title: string }>('/ai/briefing')
+      const d = await api.post<never, { title: string }>('/ai/briefing', {}, { timeout: 200000 })
       toast('success', `已生成：${d.title}`)
       setPage(1)
       reload()
@@ -62,7 +62,7 @@ export function Briefings() {
 
       {!loading && !error && items.length === 0 && (
         <EmptyState icon={Newspaper} title="还没有简报"
-          hint="先在「设置 → AI 资讯订阅」添加订阅源并刷新，然后点右上角生成本周第一份简报" />
+          hint="先在「资讯」页添加订阅源并刷新，然后点右上角生成第一份简报" />
       )}
 
       {!loading && items.length > 0 && (

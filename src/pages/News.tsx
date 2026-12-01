@@ -59,7 +59,7 @@ export function News() {
   const genBriefing = async () => {
     setBriefingBusy(true)
     try {
-      const d = await api.post<never, { title: string }>('/ai/briefing')
+      const d = await api.post<never, { title: string }>('/ai/briefing', {}, { timeout: 200000 })
       toast('success', `简报已生成：${d.title}`)
     } catch (e) { toast('error', (e as Error).message) }
     finally { setBriefingBusy(false) }
@@ -172,7 +172,7 @@ export function News() {
             <div className="flex gap-2">
               <input className="input text-sm" placeholder="RSS 地址，如 https://hnrss.org/newest?q=AI" value={newUrl}
                 onChange={(e) => setNewUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addSource()} />
-              <button className="btn-primary shrink-0 !px-3" onClick={addSource}><Plus size={15} /></button>
+              <button className="btn-primary shrink-0 !px-3" onClick={addSource} aria-label="添加订阅源" title="添加订阅源"><Plus size={15} /></button>
             </div>
           </div>
           <div className="space-y-1.5">
@@ -182,9 +182,10 @@ export function News() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{s.name}</p>
                   <p className="truncate text-[11px] text-gray-400">{s.url}</p>
-                  {s.last_error && <p className="truncate text-[11px] text-amber-600" title={s.last_error}>⚠ {s.last_error}</p>}
+                  {s.last_error && <p className="truncate text-[11px] text-amber-700 dark:text-amber-400" title={s.last_error}>⚠ {s.last_error}</p>}
                 </div>
-                <button className="rounded-lg p-1.5 text-red-400 transition hover:bg-red-50" onClick={() => setDelId(s.id)}>
+                <button className="rounded-lg p-1.5 text-red-500 transition hover:bg-red-50 dark:text-red-400" onClick={() => setDelId(s.id)}
+                  aria-label={`删除订阅源 ${s.name || s.url}`} title="删除订阅源">
                   <Trash2 size={14} />
                 </button>
               </div>

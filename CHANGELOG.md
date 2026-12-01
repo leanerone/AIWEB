@@ -1,5 +1,43 @@
 # 更新日志
 
+## v0.16.0 · 2026-12-02 市场化改版：四区导航 + 安全加固 + 双主题 AA 全站审计
+
+**信息架构（市场/我的空间/用量/治理）**
+- 导航收敛为四区 + 移动端底部 Tab；MegaMenu 改五类资源直达；/memos → /space?tab=notes 重定向
+- 新页「我的空间」：上传（含私有草稿）/收藏/笔记/Notes 链接聚合 + 概览统计条（全部真实数据）
+- 新页「用量」：个人真实交互统计 + 近 30 天双序列趋势自绘 SVG（零依赖，全零诚实空态；token 计量留待 M3）
+- 新页「治理」（管理员）：资源审核筛选 Tab（真实计数）+ 成员管理 + 数据维护；Settings 收敛为个人 AI 设置
+
+**市场门面**
+- 统一 ResourceCard：类型/官方/已审核/未审核/私有徽章 + 安装数 + hover 抬升 + 「安装到客户端」主按钮
+- 首页减法：Hero AI 输入框 + 类型/已审核/官方筛选 + 排序卡片网格；移除重复堆叠模块
+- InstallPanel 客户端 Tab 图标化 + 配置块抬头 + 复制 ✓ 态；deep-link `aihub://install`，
+  客户端未接管时诚实回退（详情页 ?install=1 自动滚动 + 高亮环）
+
+**安全加固（五连修 + 12 新用例）**
+- PUT /resources 补 owner+私有守卫（IDOR）；SPA 兜底防路径穿越；download 补私有守卫
+- Windows SSO 默认仅回环（WINDOWS_SSO_MODE=local/off/any，防服务器部署冒用进程账号）
+- 安装配方 identifier/version 按 registry 白名单正则 + 防 .. 穿越 + skill 名 shell_safe（防复制命令注入）
+
+**地基与工程**
+- SQLite WAL + busy_timeout；依赖全量 == 钉住；clipboard 内网 HTTP 降级 + 错误 toast 总线；axios 30s 超时
+- React.lazy 路由分割（主 chunk 229→164 kB）+ ErrorBoundary；RR v7 future 标志（控制台零警告）
+
+**UI 质量（高端·美观·好用）**
+- 语义徽章四态令牌 chip-verified/pending/danger/info + 统一 focus-visible 焦点环
+- 深色语义色系统性提亮 + 浅色 AA 修复（点赞/收藏/状态图标/SVG 轴标签/Key 就绪/代码块语言标签等）
+- 登录页双主题修复（暗玻璃沉浸设计在浅色下同样 AA）；浮层 Esc/外部点击/互斥统一
+- 上传/编辑弹窗补 Esc 关闭 + role=dialog/aria-modal；/briefings /news 归属市场高亮
+- 修复：Settings「测试连接」信封解包错位（成功恒显失败）；MegaMenu 重复 key
+- 修复：Space 统计条不随笔记/收藏 CRUD 实时刷新（onChanged 联动）；笔记/链接图标按钮补 aria-label
+- 修复：备份下载 WAL 空壳缺陷（主文件仅 1 页）→ backup API 一致性快照 + 响应后清理临时文件
+- 修复：Briefings 空态文案指向已迁移的「资讯」页
+
+**审计与验证**
+- 双主题 8 页叶节点对比度 sweep 全绿（浅色/深色各 600+ 节点 0 失败，alpha 逐层合成采样）
+- 底部 Tab 四区切换/高亮实测；上传表单深色走查 + 模板自动回填；键盘抽查（Ctrl+K/Esc/Tab 焦点环）
+- SSO 自动登录恢复实测；**pytest 118 ✓ · e2e_check 10/10 ✓ · build ✓**
+
 ## v0.13.0 · 2026-11-11 AI 助手：Siri 光球 + 自由拖动 + 液态玻璃界面
 
 - **Siri 风格动效光球**（新增 `SiriOrb.tsx`）：替代原来与玻璃风格不符的静态机器人图标。

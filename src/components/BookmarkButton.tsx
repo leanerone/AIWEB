@@ -26,7 +26,7 @@ export function BookmarkButton({ targetType, targetId, bookmarked, onToggle, siz
   }
   return (
     <button onClick={toggle}
-      className={`flex items-center gap-1 transition ${bookmarked ? 'text-amber-500' : 'text-gray-400 hover:text-amber-500'}`}
+      className={`flex items-center gap-1 transition ${bookmarked ? 'text-amber-700' : 'text-gray-400 hover:text-amber-700'}`}
       title={bookmarked ? '取消收藏' : '收藏'}>
       <Star size={size} fill={bookmarked ? 'currentColor' : 'none'} />
       {withText && <span className="text-[11px]">{bookmarked ? '已收藏' : '收藏'}</span>}

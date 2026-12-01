@@ -52,6 +52,9 @@ AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini")
 
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
 
+# Windows SSO 暴露面：local=仅回环本机（默认，服务器部署安全）/ off=关闭 / any=不限（显式选择，仅本机联调）
+WINDOWS_SSO_MODE = os.getenv("WINDOWS_SSO_MODE", "local")
+
 # 对话上下文最大轮数
 CHAT_CONTEXT_ROUNDS = int(os.getenv("CHAT_CONTEXT_ROUNDS", "12"))
 

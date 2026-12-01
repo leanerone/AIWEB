@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../../services/api'
 import { useAssistant, type AssistantMsg, type RecommendCard } from '../../stores/assistant'
 import { downloadText } from '../../utils/time'
+import { copyText } from '../../utils/clipboard'
 import { useLiquidGlass } from '../../hooks/useLiquidGlass'
 import { MarkdownView } from '../MarkdownView'
 import { SiriOrb } from './SiriOrb'
@@ -16,7 +17,8 @@ import type { Resource } from '../../types'
 
 /** 根据路由计算页面上下文标签（发给 AI 作隐藏上下文） */
 const PAGE_LABEL: Record<string, string> = {
-  '/': '首页', '/resources': '资源库', '/news': '资讯', '/memos': '笔记',
+  '/': '首页', '/resources': '资源目录', '/space': '我的空间', '/usage': '用量',
+  '/admin': '治理后台', '/news': '资讯', '/memos': '笔记',
   '/briefings': '简报归档', '/settings': '设置',
 }
 
@@ -66,8 +68,10 @@ function RecommendRow({ recs }: { recs: RecommendCard[] }) {
           {r.license && <span className="chip shrink-0 border border-emerald-200 bg-emerald-50 text-emerald-700">{r.license}</span>}
           <button title="复制安装指令" className="shrink-0 rounded-lg p-1 text-subtle transition hover:text-brand-600"
             onClick={async () => {
-              await navigator.clipboard.writeText(`请帮我从公司内网 AI Hub 安装/使用「${r.name}」，先告诉我它解决什么问题、怎么用。`)
-              toast('success', '安装指令已复制')
+              try {
+                await copyText(`请帮我从公司内网 AI Hub 安装/使用「${r.name}」，先告诉我它解决什么问题、怎么用。`)
+                toast('success', '安装指令已复制')
+              } catch { toast('error', '复制失败') }
             }}>
             <Copy size={12} />
           </button>
@@ -110,7 +114,7 @@ function MessageBubble({ m, streaming, isLast }: { m: AssistantMsg; streaming: b
         {m.role === 'assistant' && !streaming && m.content && !m.content.startsWith('⚠️') && (
           <div className="mt-1.5 flex justify-end gap-2.5 border-t border-black/5 pt-1.5 dark:border-white/10">
             <button className="flex items-center gap-1 text-[11px] text-subtle hover:text-brand-600"
-              onClick={async () => { await navigator.clipboard.writeText(m.content); toast('success', '已复制') }}>
+              onClick={async () => { try { await copyText(m.content); toast('success', '已复制') } catch { toast('error', '复制失败') } }}>
               <Copy size={10} /> 复制
             </button>
             {isLast && (

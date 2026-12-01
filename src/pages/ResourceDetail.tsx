@@ -1,11 +1,13 @@
-import { ArrowLeft, Bot, Check, Copy, Download, ExternalLink, Heart, History, Loader2, MessageSquare, Pencil, Plug, Package, Send, Share2, Trash2 } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Bot, Check, Code2, Copy, Cpu, Download, ExternalLink, FileCode, Heart, History, Loader2, MessageSquare, Pencil, Plug, Package, Send, Settings2, Share2, ShieldCheck, Terminal, Trash2, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../services/api'
 import { useAssistant } from '../stores/assistant'
 import { useAuth } from '../stores/auth'
 import { useToast } from '../components/ui/Toast'
 import { downloadText } from '../utils/time'
+import { copyText } from '../utils/clipboard'
+import { clientInstallUrl, tryOpenClient } from '../utils/deeplink'
 import { BentoCard } from '../components/BentoCard'
 import { BookmarkButton } from '../components/BookmarkButton'
 import { MarkdownView } from '../components/MarkdownView'
@@ -21,17 +23,23 @@ interface RecipeData {
   env: { key: string; description: string; required: boolean }[]
 }
 
-const CLIENT_LABEL: Record<string, string> = {
-  claude_desktop: 'Claude Desktop', zcode: 'ZCode', dsh: 'DeepSeek Harness',
-  raw: '命令行 / 其他',
+const CLIENT_META: Record<string, { label: string; icon: typeof Bot; file: string }> = {
+  claude_desktop: { label: 'Claude Desktop', icon: Bot, file: 'claude_desktop_config.json' },
+  zcode: { label: 'ZCode', icon: Code2, file: 'ZCode MCP 配置' },
+  dsh: { label: 'DeepSeek Harness', icon: Terminal, file: 'dsh 技能 / MCP 目录' },
+  raw: { label: '命令行 / 其他', icon: Settings2, file: '安装命令' },
 }
+const clientMeta = (c: string) => CLIENT_META[c] ?? { label: c, icon: Cpu, file: '运行时配置' }
 
-/** MCP/Agent 安装面板:按客户端生成配置块,一键复制 */
-function InstallPanel({ resourceId, rname }: { resourceId: number; rtype: string; rname: string }) {
+/** MCP/Agent/Skill 安装面板:deep-link 一键安装 + 按客户端生成配置块,一键复制 */
+function InstallPanel({ resourceId, rtype, rname, rversion, highlight }: {
+  resourceId: number; rtype: string; rname: string; rversion?: string; highlight?: boolean
+}) {
   const toast = useToast()
   const [data, setData] = useState<RecipeData | null>(null)
   const [client, setClient] = useState('')
   const [copied, setCopied] = useState(false)
+  const [fallback, setFallback] = useState(false)
 
   useEffect(() => {
     api.get<never, RecipeData>(`/resources/${resourceId}/install-recipe`)
@@ -42,30 +50,59 @@ function InstallPanel({ resourceId, rname }: { resourceId: number; rtype: string
   if (!data || !Object.keys(data.recipes).length) return null
 
   const cfg = data.recipes[client] ?? data.selected
+  const cm = clientMeta(client)
+
+  const installToClient = () => {
+    tryOpenClient(clientInstallUrl(rtype, rname, rversion), () => {
+      setFallback(true)
+      toast('info', '未检测到客户端，请复制下方配置手动安装')
+      document.getElementById('install-config')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+
   return (
-    <BentoCard className="p-5" delay={0.1}>
-      <h2 className="mb-1 flex items-center gap-1.5 text-sm font-bold">
-        <Plug size={15} className="text-sky-500" /> 一键安装
-      </h2>
+    <BentoCard id="install" className={`p-5 ${highlight ? 'ring-2 ring-brand-400' : ''}`} delay={0.1}>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-sm font-bold">
+          <Plug size={15} className="text-sky-500" /> 一键安装
+        </h2>
+        <button className="btn-primary !py-1.5 text-xs" onClick={installToClient}>
+          <Zap size={13} /> 安装到客户端
+        </button>
+      </div>
       <p className="mb-3 text-xs text-subtle">
-        选择你的客户端,复制配置块到对应配置文件;环境变量只列名称,真实值在你本机填写
+        唤起本机客户端一键安装；未安装客户端时，选择客户端类型复制配置块手动安装。环境变量只列名称，真实值在你本机填写
       </p>
+      {fallback && (
+        <div className="mb-3 rounded-xl bg-brand-50 px-3 py-2 text-[11px] text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+          未检测到客户端响应——请按下方配置块手动安装，或先下载安装包
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap gap-1.5">
-        {Object.keys(data.recipes).map((c) => (
-          <button key={c} onClick={() => setClient(c)}
-            className={`rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-              client === c ? 'bg-brand-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-brand-50 hover:text-brand-700'
-            }`}>
-            {CLIENT_LABEL[c] || c}
-          </button>
-        ))}
+        {Object.keys(data.recipes).map((c) => {
+          const m = clientMeta(c)
+          return (
+            <button key={c} onClick={() => setClient(c)}
+              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                client === c ? 'bg-brand-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-brand-50 hover:text-brand-700'
+              }`}>
+              <m.icon size={13} /> {m.label}
+            </button>
+          )
+        })}
       </div>
       {data.env.length > 0 && (
         <div className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
           需要环境变量:{data.env.map((e) => `${e.key}${e.required ? '' : '(可选)'}`).join('、')} —— 在你本机填真实值,平台不存储
         </div>
       )}
-      <pre className="max-h-56 overflow-auto rounded-xl bg-gray-900 p-3 text-[11px] leading-5 text-emerald-200">{cfg}</pre>
+      <div id="install-config" className={`overflow-hidden rounded-xl border ${fallback ? 'border-brand-400' : 'border-gray-800'}`}>
+        <div className="flex items-center justify-between bg-gray-800 px-3 py-1.5 text-[11px] text-gray-300">
+          <span className="flex items-center gap-1.5"><FileCode size={12} /> {cm.file}</span>
+          <span className="text-gray-300">{client === 'raw' || client.startsWith('runtime:') ? 'SHELL' : 'CONFIG'}</span>
+        </div>
+        <pre className="max-h-56 overflow-auto bg-gray-900 p-3 text-[11px] leading-5 text-emerald-200">{cfg}</pre>
+      </div>
       <div className="mt-2 flex justify-end gap-2">
         <button className="btn-ghost !py-1.5 text-xs"
           onClick={() => downloadText(`install-${rname}-${client}.txt`, cfg)}>
@@ -73,12 +110,14 @@ function InstallPanel({ resourceId, rname }: { resourceId: number; rtype: string
         </button>
         <button className="btn-primary !py-1.5 text-xs"
           onClick={async () => {
-            await navigator.clipboard.writeText(cfg)
-            setCopied(true)
-            toast('success', '安装配置已复制')
-            window.setTimeout(() => setCopied(false), 1500)
+            try {
+              await copyText(cfg)
+              setCopied(true)
+              toast('success', '安装配置已复制')
+              window.setTimeout(() => setCopied(false), 1500)
+            } catch { toast('error', '复制失败，请手动选取') }
           }}>
-          {copied ? <Check size={13} /> : <Copy size={13} />} 复制配置
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? '已复制' : '复制配置'}
         </button>
       </div>
     </BentoCard>
@@ -97,6 +136,7 @@ const TYPE_BADGE: Record<string, string> = {
 
 export function ResourceDetail() {
   const { id } = useParams()
+  const [params] = useSearchParams()
   const nav = useNavigate()
   const me = useAuth((s) => s.user)
   const toast = useToast()
@@ -123,6 +163,24 @@ export function ResourceDetail() {
     }).catch((e) => toast('error', (e as Error).message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
+
+  // 从市场卡片「安装到客户端」回退进来时，滚动定位到安装面板
+  useEffect(() => {
+    if (r && params.get('install') === '1') {
+      const t = window.setTimeout(() => {
+        document.getElementById('install')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 350)
+      return () => window.clearTimeout(t)
+    }
+  }, [r, params])
+
+  // Esc 关闭编辑弹窗（与 ConfirmDialog / Layout 浮层同一交互约定）
+  useEffect(() => {
+    if (!editOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setEditOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editOpen])
 
   const submitComment = async () => {
     const content = newComment.trim()
@@ -200,11 +258,14 @@ export function ResourceDetail() {
             <div className="flex flex-wrap items-center gap-2">
               <span className={`chip ${TYPE_BADGE[r.type] ?? 'bg-gray-100 text-gray-600'}`}>{TYPE_LABEL[r.type] ?? '资源'}</span>
               {r.type === 'mcp' || r.type === 'agent' ? (
-                <span className={`chip ${r.verified ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}
+                <span className={r.verified ? 'chip-verified' : 'chip-pending'}
                   title={r.verified ? '管理员已审核' : '公开 MCP/Agent 未经管理员审核,安装前请自查清单'}>
-                  {r.verified ? '✓ 已审核' : '⚠ 未审核'}
+                  {r.verified ? <><ShieldCheck size={11} className="mr-1" />已审核</> : '未审核'}
                 </span>
               ) : null}
+              {r.created_by === 'aihub-official' && (
+                <span className="chip-info" title="AI Hub 官方内容包"><BadgeCheck size={11} className="mr-1" />官方</span>
+              )}
               {r.license && <span className="chip border border-emerald-200 bg-emerald-50 text-emerald-700" title="开源许可">{r.license}{r.version ? ` · v${r.version}` : ''}</span>}
               {r.tags.map((t) => <span key={t} className="chip bg-gray-100 text-gray-600">#{t}</span>)}
             </div>
@@ -216,7 +277,7 @@ export function ResourceDetail() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button
-              className={r.liked_by_me ? 'btn bg-rose-50 text-rose-500 border border-rose-100' : 'btn-ghost'}
+              className={r.liked_by_me ? 'btn bg-rose-50 text-rose-600 border border-rose-100' : 'btn-ghost'}
               onClick={async () => {
                 try {
                   const d = await api.post<never, { likes: number; liked_by_me: boolean }>(`/resources/${r.id}/like`)
@@ -239,8 +300,10 @@ export function ResourceDetail() {
               onToggle={(b) => setR({ ...r, bookmarked_by_me: b })} withText />
             <button className="btn-ghost" title="复制本页内网链接"
               onClick={async () => {
-                await navigator.clipboard.writeText(location.href)
-                toast('success', '链接已复制，可发给同事')
+                try {
+                  await copyText(location.href)
+                  toast('success', '链接已复制，可发给同事')
+                } catch { toast('error', '复制失败，请手动选取') }
               }}>
               <Share2 size={15} /> 分享
             </button>
@@ -259,7 +322,8 @@ export function ResourceDetail() {
       </BentoCard>
 
       {['mcp', 'agent', 'skill'].includes(r.type) && (
-        <InstallPanel resourceId={r.id} rtype={r.type} rname={r.name} />
+        <InstallPanel resourceId={r.id} rtype={r.type} rname={r.name} rversion={r.version}
+          highlight={params.get('install') === '1'} />
       )}
 
       {me?.role === 'admin' && (r.type === 'mcp' || r.type === 'agent') && r.visibility !== 'private' && (
@@ -314,7 +378,7 @@ export function ResourceDetail() {
               <button className="btn-ghost !py-1.5 text-xs"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(`请帮我从公司内网 AI Hub 安装/使用「${r.name}」，先告诉我它解决什么问题、怎么用。`)
+                    await copyText(`请帮我从公司内网 AI Hub 安装/使用「${r.name}」，先告诉我它解决什么问题、怎么用。`)
                     toast('success', '安装指令已复制，粘贴给 AI 即可')
                   } catch { toast('error', '复制失败') }
                 }}>
@@ -411,6 +475,7 @@ export function ResourceDetail() {
       {editOpen && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/30 p-4 backdrop-blur-sm" onClick={() => setEditOpen(false)}>
           <div className="max-h-[88vh] w-full max-w-lg overflow-y-auto glass-modal lg-edge rounded-bento2 p-6"
+            role="dialog" aria-modal="true" aria-label="编辑资源"
             onClick={(e) => e.stopPropagation()}>
             <h2 className="mb-4 text-lg font-bold">编辑资源</h2>
             <div className="space-y-3">

@@ -36,8 +36,15 @@ def scripted_reply(body: dict) -> dict:
         last_user = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "对话")
         title = (last_user.replace("问：", "").split(chr(10))[0] or "新对话")[:12]
         return make_response(content=title)
-    react_mode = not tools
     last_user = next((m["content"] for m in reversed(messages) if m.get("role") == "user"), "")
+    if "请写一份简明的中文简报" in last_user:
+        answer = ("## 今日 AI 简报\n"
+                  "- Agent 工具调用标准化：主流框架统一工具描述规范，技能市场互通加速。\n"
+                  "- 企业内网能力市场兴起：Skills/MCP 内部市场 + 客户端一键安装成为落地范式。\n"
+                  "- 小模型边缘部署：量化蒸馏让 7B 级模型在普通办公电脑流畅运行。\n\n"
+                  "# 亮点\n能力市场模式把团队沉淀变成可安装资产，最值得跟进。")
+        return make_response(content=answer)
+    react_mode = not tools
     tool_results = [m for m in messages if m.get("role") == "tool" or m.get("tool_call_id")]
     if tool_results:
         joined = " ".join(str(m.get("content", "")) for m in tool_results)

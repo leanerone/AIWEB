@@ -16,7 +16,8 @@ import type { Memo, NoteLinkItem } from '../types'
 interface MemoForm { id?: number; title: string; content: string; tags: string; pinned: boolean }
 const EMPTY: MemoForm = { title: '', content: '', tags: '', pinned: false }
 
-export function Memos() {
+/** section: all=完整页（历史形态）/ notes=仅笔记（我的空间嵌入）/ links=仅 Notes 链接库 */
+export function Memos({ section = 'all', onChanged }: { section?: 'all' | 'notes' | 'links'; onChanged?: () => void }) {
   const toast = useToast()
   const [form, setForm] = useState<MemoForm | null>(null)
   const [busy, setBusy] = useState(false)
@@ -85,6 +86,7 @@ export function Memos() {
       toast('success', '笔记已保存')
       setForm(null)
       reload()
+      onChanged?.()
     } catch (e) {
       toast('error', (e as Error).message)
     } finally {
@@ -107,6 +109,7 @@ export function Memos() {
       await api.delete(`/memos/${delId}`)
       toast('success', '已删除')
       reload()
+      onChanged?.()
     } catch (e) {
       toast('error', (e as Error).message)
     } finally {
@@ -116,13 +119,16 @@ export function Memos() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-xl font-bold tracking-tight">笔记</h1>
-        <input className="input w-56" placeholder="搜索笔记…" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-        <button className="btn-primary" onClick={() => setForm({ ...EMPTY })}><Plus size={16} /> 新建笔记</button>
-      </div>
+      {section !== 'links' && (
+        <div className="flex flex-wrap items-center gap-3">
+          {section === 'all' && <h1 className="mr-auto text-xl font-bold tracking-tight">笔记</h1>}
+          <input className={`input w-56 ${section === 'notes' ? 'mr-auto' : ''}`} placeholder="搜索笔记…" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <button className="btn-primary" onClick={() => setForm({ ...EMPTY })}><Plus size={16} /> 新建笔记</button>
+        </div>
+      )}
 
       {/* Notes 链接库 */}
+      {section !== 'notes' && (
       <BentoCard id="links" className="scroll-mt-24 p-5" delay={0.05}>
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -148,15 +154,18 @@ export function Memos() {
                   const a = document.createElement('a'); a.href = l.url; a.style.display = 'none'
                   document.body.appendChild(a); a.click(); a.remove()
                 }}><ExternalLink size={13} /> 打开</button>
-                <button className="rounded-lg p-1.5 text-red-400 hover:bg-red-50" onClick={async () => {
-                  await api.delete(`/notes/links/${l.id}`); loadLinks()
-                }}><Trash2 size={14} /></button>
+                <button title="删除链接" aria-label="删除链接"
+                  className="rounded-lg p-1.5 text-red-400 hover:bg-red-50" onClick={async () => {
+                    await api.delete(`/notes/links/${l.id}`); loadLinks()
+                  }}><Trash2 size={14} /></button>
               </div>
             ))}
           </div>
         )}
       </BentoCard>
+      )}
 
+      {section !== 'links' && (<>
       {/* 编辑器 */}
       {form && (
         <BentoCard className="p-5" delay={0}>
@@ -211,14 +220,14 @@ export function Memos() {
             <BentoCard key={m.id} delay={Math.min(i * 0.03, 0.4)} className="p-5">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="flex items-center gap-1.5 truncate text-sm font-bold">
-                  {m.pinned && <Pin size={13} className="shrink-0 text-amber-500" />}
+                  {m.pinned && <Pin size={13} className="shrink-0 text-amber-600" />}
                   {m.title}
                 </h3>
                 <div className="flex shrink-0 gap-1">
                   <span className="flex items-center rounded-lg p-1.5">
                     <BookmarkButton targetType="memo" targetId={m.id} size={14}
                       bookmarked={markedMap[m.id] ?? !!m.bookmarked_by_me}
-                      onToggle={(b) => setMarkedMap((mm) => ({ ...mm, [m.id]: b }))} />
+                      onToggle={(b) => { setMarkedMap((mm) => ({ ...mm, [m.id]: b })); onChanged?.() }} />
                   </span>
                   <button title="导出 Markdown"
                     className="rounded-lg p-1.5 text-subtle hover:bg-gray-100 hover:text-brand-600"
@@ -229,15 +238,17 @@ export function Memos() {
                     <FileDown size={14} />
                   </button>
                   <button title={m.pinned ? '取消置顶' : '置顶'}
-                    className={`rounded-lg p-1.5 ${m.pinned ? 'text-amber-500' : 'text-subtle hover:bg-gray-100 hover:text-amber-600'}`}
+                    className={`rounded-lg p-1.5 ${m.pinned ? 'text-amber-600' : 'text-subtle hover:bg-gray-100 hover:text-amber-600'}`}
                     onClick={() => togglePin(m)}>
                     <Pin size={14} />
                   </button>
-                  <button className="rounded-lg p-1.5 text-subtle hover:bg-gray-100 hover:text-brand-600"
+                  <button title="编辑笔记" aria-label="编辑笔记"
+                    className="rounded-lg p-1.5 text-subtle hover:bg-gray-100 hover:text-brand-600"
                     onClick={() => setForm({ id: m.id, title: m.title, content: m.content, tags: m.tags.join(','), pinned: m.pinned })}>
                     <Pencil size={14} />
                   </button>
-                  <button className="rounded-lg p-1.5 text-red-400 hover:bg-red-50" onClick={() => setDelId(m.id)}>
+                  <button title="删除笔记" aria-label="删除笔记"
+                    className="rounded-lg p-1.5 text-red-400 hover:bg-red-50" onClick={() => setDelId(m.id)}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -257,6 +268,7 @@ export function Memos() {
 
       <ConfirmDialog open={!!delId} danger title="删除笔记" message="删除后不可恢复，确定吗？"
         onConfirm={del} onCancel={() => setDelId(null)} />
+      </>)}
 
       {/* 批量导入 Notes 链接 */}
       {batchOpen && (

@@ -27,6 +27,24 @@ _SECRET_PATTERNS = [
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]{2,127}$")
 
+# 各 registry 的 identifier 命名白名单：安装配方会被用户复制进终端执行，
+# 必须杜绝 shell 元字符（; | $ ` 空格等）注入
+_IDENT_RES = {
+    "npm": re.compile(r"^(@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$"),
+    "pypi": re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$"),
+    "nuget": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"),
+    "cargo": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$"),
+    "oci": re.compile(r"^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$"),
+    "mcpb": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_./-]*$"),
+}
+_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,29}$")
+_SHELL_SAFE_RE = re.compile(r"^[A-Za-z0-9@/._-]+$")
+
+
+def shell_safe(s: str) -> bool:
+    """能否安全插值进给用户复制的 shell 命令：无元字符、无 .. 穿越、非绝对路径"""
+    return bool(_SHELL_SAFE_RE.fullmatch(s)) and ".." not in s and not s.startswith("/")
+
 
 def _find_secrets(obj: Any, path: str = "") -> list[str]:
     """递归找疑似真实密钥值,返回路径列表(如 env.API_KEY)"""
@@ -74,6 +92,8 @@ def validate_mcp_manifest(obj: dict) -> tuple[bool, list[str], dict]:
     name = str(obj.get("name", "")).strip()
     if not _NAME_RE.fullmatch(name):
         errors.append(f"name 不符合规范({name!r}):应为 小写字母/数字/./-/_ 组成、3~128 字符")
+    elif ".." in name:
+        errors.append("name 不得包含 ..(防安装路径穿越)")
     if not str(obj.get("description", "")).strip():
         errors.append("description 不能为空(用户靠它理解这个 MCP 做什么)")
 
@@ -114,9 +134,17 @@ def validate_mcp_manifest(obj: dict) -> tuple[bool, list[str], dict]:
                 if not ident:
                     errors.append(f"packages[{i}].identifier 不能为空")
                     continue
+                pat = _IDENT_RES.get(rt)
+                if pat and not pat.fullmatch(ident):
+                    errors.append(f"packages[{i}].identifier 含非法字符(仅允许 {rt} 命名规范,防注入安装命令)")
+                    continue
+                pver = str(p.get("version", version))
+                if not _VERSION_RE.fullmatch(pver):
+                    errors.append(f"packages[{i}].version 非法(仅允许字母/数字/._+-)")
+                    continue
                 norm.append({
                     "registryType": rt, "identifier": ident[:200],
-                    "version": str(p.get("version", version))[:30],
+                    "version": pver[:30],
                     "transport": str(p.get("transport", "stdio")).lower(),
                     "runtimeHint": str(p.get("runtimeHint", RUNTIME_HINTS.get(rt, "binary"))),
                 })
@@ -144,6 +172,8 @@ def validate_agent_manifest(obj: dict) -> tuple[bool, list[str], dict]:
     name = str(obj.get("name", "")).strip()
     if not _NAME_RE.fullmatch(name):
         errors.append(f"name 不符合规范({name!r})")
+    elif ".." in name:
+        errors.append("name 不得包含 ..(防安装路径穿越)")
     runtime = str(obj.get("runtime", "generic")).lower()
     if runtime not in ("dsh", "zcode", "generic"):
         errors.append(f"runtime 非法:{runtime}(允许 dsh/zcode/generic)")
@@ -151,6 +181,8 @@ def validate_agent_manifest(obj: dict) -> tuple[bool, list[str], dict]:
     entry = str(obj.get("entry", "SKILL.md")).strip()
     if not entry:
         errors.append("entry 不能为空(入口文件)")
+    elif not shell_safe(entry):
+        errors.append("entry 必须是包内相对路径(字母/数字/._/-,不含 .. 与绝对路径)")
 
     files = obj.get("files")
     norm_files: list[dict] = []
@@ -246,8 +278,12 @@ def install_recipes(rtype: str, name: str, manifest: dict) -> dict[str, str]:
         return recipes
 
     if rtype == "skill":
-        recipes["raw"] = ("# Agent Skills 标准安装\n"
-                          f"mkdir -p ~/.agents/skills/{name} && 将下载的 SKILL.md 放入该目录")
+        if shell_safe(name):
+            recipes["raw"] = ("# Agent Skills 标准安装\n"
+                              f"mkdir -p ~/.agents/skills/{name} && 将下载的 SKILL.md 放入该目录")
+        else:
+            recipes["raw"] = ("# Agent Skills 标准安装\n"
+                              "在 ~/.agents/skills/ 下以资源名新建目录,将下载的 SKILL.md 放入该目录")
         return recipes
 
     return recipes

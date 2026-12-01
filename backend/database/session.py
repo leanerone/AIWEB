@@ -9,10 +9,13 @@ engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=Tr
 
 @event.listens_for(engine, "connect")
 def _fk_pragma(dbapi_conn, _record):
-    """SQLite 默认不强制外键；启用后 ondelete=CASCADE 才真正生效（删源清条目等）"""
+    """SQLite 默认不强制外键；启用后 ondelete=CASCADE 才真正生效（删源清条目等）。
+    WAL：读写并发不互阻塞（后续计量高频写的前提）；busy_timeout：写锁竞争等 5s 而非立即报错。"""
     if DATABASE_URL.startswith("sqlite"):
         cursor = dbapi_conn.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.execute("PRAGMA journal_mode=WAL")
         cursor.close()
 
 

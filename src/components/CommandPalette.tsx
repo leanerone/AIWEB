@@ -7,12 +7,13 @@ import { useLiquidGlass } from '../hooks/useLiquidGlass'
 import type { NoteLinkItem, SearchHit } from '../types'
 
 const PAGES = [
-  { label: '首页', to: '/' },
-  { label: '资源库', to: '/resources' },
+  { label: '市场', to: '/' },
+  { label: '资源目录', to: '/resources' },
+  { label: '我的空间', to: '/space' },
+  { label: '用量', to: '/usage' },
   { label: '资讯', to: '/news' },
-  { label: '笔记', to: '/memos' },
-  { label: 'AI 助手', to: 'assistant' },
   { label: '简报', to: '/briefings' },
+  { label: 'AI 助手', to: 'assistant' },
   { label: '设置', to: '/settings' },
 ]
 
@@ -61,7 +62,7 @@ export function CommandPalette() {
       ])
       if (cancelled) return
       const toPath = (h: SearchHit) =>
-        h.kind === 'resource' ? `/resources/${h.id}` : h.kind === 'memo' ? '/memos' : '/settings'
+        h.kind === 'resource' ? `/resources/${h.id}` : h.kind === 'memo' ? '/space?tab=notes' : '/news'
       const foundHits: Hit[] = found.map((h) => ({
         kind: h.kind,
         label: h.title,
@@ -70,7 +71,7 @@ export function CommandPalette() {
         to: toPath(h),
       }))
       const linkHits: Hit[] = links.items.map((l) => ({
-        kind: 'noteslink', label: l.title || l.document || l.url, sub: 'Notes 链接', to: '/memos',
+        kind: 'noteslink', label: l.title || l.document || l.url, sub: 'Notes 链接', to: '/space?tab=links',
       }))
       setHits([...pages, ...foundHits, ...linkHits])
       setCursor(0)

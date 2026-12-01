@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, Bot, BookOpen, CheckCheck, Heart, LayoutGrid, LogOut, MessageCircle, Moon, Notebook, Newspaper, Rss, Search, Settings as SettingsIcon, Sun } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Activity, Bell, Bot, CheckCheck, FolderHeart, Heart, Loader2, LogOut, MessageCircle, Moon, Search, Settings as SettingsIcon, ShieldCheck, Store, Sun } from 'lucide-react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
 import { useAuth } from '../stores/auth'
 import { FloatingAssistant } from './Assistant/FloatingAssistant'
@@ -9,17 +9,25 @@ import { useAssistant } from '../stores/assistant'
 import { BackToTop } from './BackToTop'
 import { CommandPalette } from './CommandPalette'
 import { MegaMenu } from './MegaMenu'
+import { ErrorBoundary } from './ui/ErrorBoundary'
 import { useLiquidGlass } from '../hooks/useLiquidGlass'
 import type { NotificationItem } from '../types'
 
-const NAV = [
-  { to: '/', label: '首页', icon: LayoutGrid },
-  { to: '/resources', label: '资源库', icon: BookOpen },
-  { to: '/news', label: '资讯', icon: Rss },
-  { to: '/briefings', label: '简报', icon: Newspaper },
-  { to: '/memos', label: '笔记', icon: Notebook },
-  { to: '/settings', label: '设置', icon: SettingsIcon },
+/** 四区导航（市场/我的空间/用量/治理）；市场在目录/详情/简报/资讯页同样高亮 */
+const NAV: { to: string; label: string; icon: typeof Store; admin?: boolean }[] = [
+  { to: '/', label: '市场', icon: Store },
+  { to: '/space', label: '我的空间', icon: FolderHeart },
+  { to: '/usage', label: '用量', icon: Activity },
+  { to: '/admin', label: '治理', icon: ShieldCheck, admin: true },
 ]
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center">
+      <Loader2 size={26} className="animate-spin text-brand-400" />
+    </div>
+  )
+}
 
 export function Layout() {
   const { user, clear } = useAuth()
@@ -32,9 +40,27 @@ export function Layout() {
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifItems, setNotifItems] = useState<NotificationItem[]>([])
   const notifTimer = useRef<number | undefined>(undefined)
+  const notifWrapRef = useRef<HTMLDivElement>(null)
+  const menuWrapRef = useRef<HTMLDivElement>(null)
   // 两个下拉都是条件渲染，必须用 enabled 让 effect 在挂载后重跑
   const notifGlassRef = useLiquidGlass<HTMLDivElement>({ radius: 16, level: 'elevated', enabled: notifOpen })
   const menuGlassRef = useLiquidGlass<HTMLDivElement>({ radius: 16, level: 'elevated', enabled: menuOpen })
+
+  // 浮层通用关闭：Esc / 点击外部（键盘与触屏可达；不再依赖 mouseleave）
+  useEffect(() => {
+    if (!menuOpen && !notifOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setMenuOpen(false); setNotifOpen(false) }
+    }
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (menuOpen && menuWrapRef.current && !menuWrapRef.current.contains(t)) setMenuOpen(false)
+      if (notifOpen && notifWrapRef.current && !notifWrapRef.current.contains(t)) setNotifOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onDown)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown) }
+  }, [menuOpen, notifOpen])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -64,6 +90,7 @@ export function Layout() {
   }, [location.pathname])
 
   const openNotif = async () => {
+    setMenuOpen(false)
     setNotifOpen((v) => !v)
     if (!notifOpen) {
       const d = await api.get<never, { unread: number; items: NotificationItem[] }>(
@@ -84,7 +111,7 @@ export function Layout() {
     if (!n.read) markRead([n.id])
     setNotifOpen(false)
     if (n.ref_type === 'resource' && n.ref_id) nav(`/resources/${n.ref_id}`)
-    else if (n.ref_type === 'memo') nav('/memos')
+    else if (n.ref_type === 'memo') nav('/space?tab=notes')
     else nav('/')
   }
 
@@ -105,23 +132,8 @@ export function Layout() {
           </Link>
 
           <MegaMenu />
-          {/* 窄屏：保留横向滚动导航 */}
-          <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:hidden">
-            {NAV.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  `relative flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
-                    isActive ? 'text-brand-600' : 'text-subtle hover:bg-gray-50 hover:text-ink'
-                  }`
-                }
-              >
-                <Icon size={16} />
-                {label}
-              </NavLink>
-            ))}
-          </nav>
+          {/* 窄屏顶栏占位（导航移到底部 Tab） */}
+          <div className="flex-1 lg:hidden" />
 
           <button
             className="hidden items-center gap-2 rounded-xl border border-gray-100 bg-white px-3 py-1.5 text-xs text-gray-400 shadow-sm transition hover:border-brand-200 md:flex"
@@ -130,7 +142,7 @@ export function Layout() {
             <Search size={13} /> 搜索 <kbd className="rounded bg-gray-100 px-1 text-[10px]">Ctrl K</kbd>
           </button>
 
-          <div className="relative">
+          <div className="relative" ref={notifWrapRef}>
             <button
               className="relative rounded-xl border border-gray-100 bg-white p-2 text-subtle shadow-sm transition hover:border-brand-200 hover:text-brand-600"
               title="通知中心"
@@ -193,10 +205,10 @@ export function Layout() {
             {dark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
 
-          <div className="relative">
+          <div className="relative" ref={menuWrapRef}>
             <button
               className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-3 py-1.5 text-sm shadow-sm transition hover:border-brand-200"
-              onClick={() => setMenuOpen((v) => !v)}
+              onClick={() => { setNotifOpen(false); setMenuOpen((v) => !v) }}
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-brand-100 text-xs font-bold text-brand-700">
                 {(user?.display_name || 'U').slice(0, 1).toUpperCase()}
@@ -204,11 +216,21 @@ export function Layout() {
               <span className="max-w-[120px] truncate">{user?.display_name || user?.username}</span>
             </button>
             {menuOpen && (
-              <div className="glass-pop lg-edge absolute right-0 mt-2 w-44 rounded-2xl p-1.5" ref={menuGlassRef} onMouseLeave={() => setMenuOpen(false)}>
+              <div className="glass-pop lg-edge absolute right-0 mt-2 w-44 rounded-2xl p-1.5" ref={menuGlassRef}>
                 <div className="px-3 py-2 text-xs text-subtle">
                   {user?.domain ? `${user.domain} \\ ` : ''}{user?.username}
                 </div>
-                <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-red-500 hover:bg-red-50" onClick={logout}>
+                <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink hover:bg-gray-50"
+                  onClick={() => { setMenuOpen(false); nav('/settings') }}>
+                  <SettingsIcon size={15} /> 个人设置
+                </button>
+                {user?.role === 'admin' && (
+                  <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink hover:bg-gray-50"
+                    onClick={() => { setMenuOpen(false); nav('/admin') }}>
+                    <ShieldCheck size={15} /> 治理后台
+                  </button>
+                )}
+                <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-red-600 hover:bg-red-50" onClick={logout}>
                   <LogOut size={15} /> 退出登录
                 </button>
               </div>
@@ -228,14 +250,37 @@ export function Layout() {
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
           >
-            <Outlet />
+            <ErrorBoundary resetKey={location.pathname}>
+              <Suspense fallback={<PageLoader />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </main>
 
-      <footer className="py-8 text-center text-xs text-subtle">AI Hub · 内网 AI 分享平台</footer>
+      <footer className="py-8 pb-24 text-center text-xs text-subtle lg:pb-8">AI Hub · 内网 AI 能力市场</footer>
       <BackToTop />
       <FloatingAssistant />
+
+      {/* 移动端底部 Tab 导航（四区；桌面走顶栏 MegaMenu） */}
+      <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-gray-100 bg-white/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden">
+        <div className={`grid ${user?.role === 'admin' ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          {NAV.filter((n) => !n.admin || user?.role === 'admin').map(({ to, label, icon: Icon }) => {
+            const active = to === '/'
+              ? location.pathname === '/' || location.pathname.startsWith('/resources')
+                || location.pathname.startsWith('/briefings') || location.pathname.startsWith('/news')
+              : location.pathname.startsWith(to)
+            return (
+              <Link key={to} to={to}
+                className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors ${active ? 'text-brand-600' : 'text-subtle'}`}>
+                <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
+                {label}
+              </Link>
+            )
+          })}
+        </div>
+      </nav>
     </div>
   )
 }

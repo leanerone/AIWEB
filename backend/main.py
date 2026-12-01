@@ -89,6 +89,16 @@ def health():
 
 # 生产模式：托管前端构建产物（backend/dist）
 _DIST = Path(__file__).resolve().parent.parent / "dist"
+
+
+def _dist_file(full_path: str):
+    """SPA 静态文件查找：resolve 后必须仍在 dist 内，
+    阻断 ../ 路径穿越与绝对路径注入（防 SQLite/密钥文件被兜底路由泄露）。"""
+    base = _DIST.resolve()
+    f = (base / full_path).resolve()
+    return f if f.is_file() and f.is_relative_to(base) else None
+
+
 if _DIST.exists():
     app.mount("/assets", StaticFiles(directory=_DIST / "assets"), name="assets")
 
@@ -99,7 +109,7 @@ if _DIST.exists():
         # /api/* 兜底 404（避免吞掉未注册接口）；其余全部交给 SPA，根路径同样返回 index.html
         if full_path.startswith("api"):
             raise HTTPException(status_code=404, detail="Not Found")
-        file = _DIST / full_path
-        if full_path and file.is_file():
+        file = _dist_file(full_path) if full_path else None
+        if file is not None:
             return FileResponse(file)
         return FileResponse(_DIST / "index.html")
