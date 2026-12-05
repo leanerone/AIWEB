@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Activity, Bell, Bot, CheckCheck, FolderHeart, Heart, Loader2, LogOut, MessageCircle, Moon, Search, Settings as SettingsIcon, ShieldCheck, Store, Sun } from 'lucide-react'
+import { Activity, Bell, Bot, CheckCheck, FolderHeart, Heart, Loader2, LogOut, MessageCircle, Moon, Search, Settings as SettingsIcon, ShieldCheck, Store, Sun, Cpu } from 'lucide-react'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
@@ -13,9 +13,10 @@ import { ErrorBoundary } from './ui/ErrorBoundary'
 import { useLiquidGlass } from '../hooks/useLiquidGlass'
 import type { NotificationItem } from '../types'
 
-/** 四区导航（市场/我的空间/用量/治理）；市场在目录/详情/简报/资讯页同样高亮 */
+/** 四区导航（市场/AI队友/我的空间/用量/治理）；市场在目录/详情/简报/资讯页同样高亮 */
 const NAV: { to: string; label: string; icon: typeof Store; admin?: boolean }[] = [
   { to: '/', label: '市场', icon: Store },
+  { to: '/teammates', label: 'AI 队友', icon: Cpu },
   { to: '/space', label: '我的空间', icon: FolderHeart },
   { to: '/usage', label: '用量', icon: Activity },
   { to: '/admin', label: '治理', icon: ShieldCheck, admin: true },

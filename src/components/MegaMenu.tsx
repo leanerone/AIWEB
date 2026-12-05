@@ -199,6 +199,7 @@ export function MegaMenu() {
     <nav ref={rootRef} className="mega-nav" aria-label="主导航">
       <div className="flex items-center gap-1.5">
         {trigger('resources', '市场')}
+        {plain('/teammates', 'AI 队友')}
         {plain('/space', '我的空间')}
         {plain('/usage', '用量')}
         {isAdmin && plain('/admin', '治理')}

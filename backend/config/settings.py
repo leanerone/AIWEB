@@ -60,3 +60,7 @@ CHAT_CONTEXT_ROUNDS = int(os.getenv("CHAT_CONTEXT_ROUNDS", "12"))
 
 # 自动每日简报：每天该整点由调度器生成（-1 关闭）
 AI_BRIEFING_HOUR = int(os.getenv("AI_BRIEFING_HOUR", "8"))
+
+# ── AI 队友 / Azure DevOps 对接（可选，不配也能跑队友模块，只是没法从 DevOps 拉数据）
+AZURE_DEVOPS_ORG = os.getenv("AZURE_DEVOPS_ORG", "").strip()   # 组织名，如 "mycompany"
+AZURE_DEVOPS_PAT = os.getenv("AZURE_DEVOPS_PAT", "").strip()   # Personal Access Token（权限：Code (Read) + Work Items (Read)）

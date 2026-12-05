@@ -15,6 +15,8 @@ const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin
 const News = lazy(() => import('./pages/News').then((m) => ({ default: m.News })))
 const Briefings = lazy(() => import('./pages/Briefings').then((m) => ({ default: m.Briefings })))
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })))
+const Teammates = lazy(() => import('./pages/Teammates').then((m) => ({ default: m.Teammates })))
+const TeammateDetail = lazy(() => import('./pages/TeammateDetail').then((m) => ({ default: m.TeammateDetail })))
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = useAuth((s) => s.token)
@@ -51,6 +53,8 @@ export default function App() {
         <Route path="/news" element={<News />} />
         <Route path="/chat" element={<AssistantRedirect />} />
         <Route path="/briefings" element={<Briefings />} />
+        <Route path="/teammates" element={<Teammates />} />
+        <Route path="/teammates/:id" element={<TeammateDetail />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

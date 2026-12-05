@@ -255,3 +255,69 @@ class Notification(Base):
     ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     read: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+# ═══════════════════════════════════════════════════════════════════
+# AI 队友模块 —— 自动化协作伙伴（PMO / 代码研发 / PR 审查 / 安全扫描）
+# 对接微软 Azure DevOps，可关联仓库/项目，按规则自动执行
+# ═══════════════════════════════════════════════════════════════════
+
+
+class Teammate(Base):
+    """AI 队友实例：一个队友 = 一个自动化协作伙伴"""
+
+    __tablename__ = "teammates"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), index=True)
+    type: Mapped[str] = mapped_column(String(32), index=True)  # pmo_assistant / code_assistant / pr_reviewer / security_scanner
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)  # active / paused
+    avatar_emoji: Mapped[str] = mapped_column(String(8), default="🤖")
+    created_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now)
+
+
+class TeammateRepo(Base):
+    """队友关联的 Azure DevOps 仓库/项目"""
+
+    __tablename__ = "teammate_repos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teammate_id: Mapped[int] = mapped_column(ForeignKey("teammates.id", ondelete="CASCADE"), index=True)
+    project_name: Mapped[str] = mapped_column(String(128), default="")
+    repo_name: Mapped[str] = mapped_column(String(128), default="")
+    repo_url: Mapped[str] = mapped_column(String(512), default="")
+    # DevOps 可选配置
+    trigger_events: Mapped[list] = mapped_column(JSON, default=list)  # ["pull_request.created", "pull_request.updated"]
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class TeammateRule(Base):
+    """队友规则配置：按队友类型存储差异化规则"""
+
+    __tablename__ = "teammate_rules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teammate_id: Mapped[int] = mapped_column(ForeignKey("teammates.id", ondelete="CASCADE"), index=True)
+    rule_key: Mapped[str] = mapped_column(String(64))  # review_mode / scan_schedule / auto_create_issue ...
+    rule_label: Mapped[str] = mapped_column(String(128), default="")
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class TeammateTask(Base):
+    """队友执行的任务历史：一次自动/手动触发 → 一条任务记录"""
+
+    __tablename__ = "teammate_tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teammate_id: Mapped[int] = mapped_column(ForeignKey("teammates.id", ondelete="CASCADE"), index=True)
+    trigger_type: Mapped[str] = mapped_column(String(16), default="manual", index=True)  # manual / auto_schedule / webhook
+    trigger_source: Mapped[str] = mapped_column(String(128), default="")  # DevOps 事件 ID / 手动用户名
+    status: Mapped[str] = mapped_column(String(20), default="running", index=True)  # running / done / failed
+    input_summary: Mapped[str] = mapped_column(String(512), default="")  # 触发时的输入摘要
+    output_summary: Mapped[str] = mapped_column(String(1024), default="")  # AI 输出摘要（任务卡显示）
+    output_detail: Mapped[str] = mapped_column(Text, default="")  # 完整输出（Markdown）
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)  # 可处理 issues/识别漏洞/提交分析
+    error_message: Mapped[str] = mapped_column(String(1024), default="")
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

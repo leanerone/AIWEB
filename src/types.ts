@@ -182,3 +182,76 @@ export interface MyAiConfigData {
   auto_exec: boolean
   effective: { api_base: string; model: string; has_key: boolean; source: 'user' | 'global' | 'env'; auto_exec: boolean }
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// AI 队友类型
+// ═══════════════════════════════════════════════════════════════════
+
+export interface TeammateTypeMeta {
+  key: string
+  label: string
+  emoji: string
+  desc: string
+}
+
+export interface TeammateCard {
+  id: number
+  name: string
+  type: string
+  type_label: string
+  type_desc: string
+  avatar_emoji: string
+  description: string
+  status: 'active' | 'paused'
+  repos_count: number
+  tasks_done: number
+  tasks_total: number
+  last_task_summary: string
+  last_task_at: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export interface TeammateRepoItem {
+  id: number
+  project_name: string
+  repo_name: string
+  repo_url: string
+  trigger_events: string[]
+}
+
+export interface TeammateRuleItem {
+  id: number
+  rule_key: string
+  rule_label: string
+  config: Record<string, unknown>
+  enabled: boolean
+}
+
+export interface TeammateTaskItem {
+  id: number
+  teammate_id: number
+  trigger_type: 'manual' | 'auto_schedule' | 'webhook'
+  trigger_source: string
+  status: 'running' | 'done' | 'failed'
+  input_summary: string
+  output_summary: string
+  output_detail: string
+  metrics: Record<string, number>
+  error_message: string
+  started_at: string
+  completed_at: string | null
+}
+
+export interface TeammateDashboardData {
+  stats: {
+    teammates_total: number
+    teammates_active: number
+    repos_count: number
+    tasks_done_total: number
+    tasks_done_week: number
+  }
+  teammates: TeammateCard[]
+  available_types: TeammateTypeMeta[]
+}

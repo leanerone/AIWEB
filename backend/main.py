@@ -60,7 +60,7 @@ app.add_middleware(
 
 from routes import (agent, ai, admin, assistant, auth, bookmarks, chat, comments, feed, me,
                     memos, notes, notifications, resources, rss, search,
-                    settings as settings_routes)  # noqa: E402
+                    settings as settings_routes, teammates)  # noqa: E402
 
 API = "/api"
 app.include_router(auth.router, prefix=API)
@@ -80,6 +80,7 @@ app.include_router(settings_routes.router, prefix=API)
 app.include_router(search.router, prefix=API)
 app.include_router(bookmarks.router, prefix=API)
 app.include_router(notifications.router, prefix=API)
+app.include_router(teammates.router, prefix=API)
 
 
 @app.get("/api/health")
